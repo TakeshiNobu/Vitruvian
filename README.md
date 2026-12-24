@@ -24,4 +24,4 @@ Bundled fonts are under the SIL Open Font License; see static/fonts.
 Live info comes from Digital Extremes public world-state feed, with warframestat.us as backup.
 Name lookups in src/world.json are generated from the community packages
 warframe-worldstate-data (WFCD, see src/LICENSE-warframe-worldstate-data.txt) and
-warframe-public-export-plus. Game names belong to Digital Extremes.
+warframe-public-export-plus (see src/LICENSE-warframe-public-export-plus.txt). Game names belong to Digital Extremes.
