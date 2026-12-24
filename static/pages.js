@@ -1,11 +1,15 @@
 // Menu, About, Live, ticker and star chart. Everything here reads public web data only.
 const PAGES=[['arsenal','Arsenal'],['codex','Codex'],['live','Live'],['chart','Star chart'],['about','About']];
+let liveVisited=false;
 function openPage(id){
+  if(id==='about'){renderAbout();$('about').showModal();return} // a window over the current page
   show(id);record({s:id});
-  if(id==='live'){renderLive();fetchLive()}
+  if(id==='live'){renderLive();fetchLive(!liveVisited);liveVisited=true}
   if(id==='chart')renderChart();
-  if(id==='about')renderAbout();
 }
+$('aboutx').onclick=()=>$('about').close();
+$('about').onclick=e=>{if(e.target===$('about'))$('about').close()}; // click outside
+for(const b of document.querySelectorAll('.home'))b.onclick=()=>{show('arsenal');renderArsenal()};
 function closeMenu(){$('navmenu').hidden=true;$('burger').setAttribute('aria-expanded','false')}
 $('navmenu').append(...PAGES.map(([id,name])=>btn(name,()=>{closeMenu();
   if(id==='arsenal'){show('arsenal');renderArsenal()}else if(id==='codex')openCodex();else openPage(id)})));
@@ -33,6 +37,18 @@ $('appupdate').onclick=async()=>{const b=$('appupdate'),m=$('appmsg');b.disabled
 // ---------- live world state ----------
 let live=null, liveAt=0, liveBusy=false, fisTab='Normal', tickSig='';
 const list=x=>Array.isArray(x)?x:[];
+// Open-world cycles repeat on fixed lengths (seconds, in order), so a late source can be rolled forward.
+const DAYNIGHT={day:6000,night:3000};
+const CYCLES={cetus:DAYNIGHT,earth:DAYNIGHT,vallis:{warm:400,cold:1200},cambion:{fass:6000,vome:3000},zariman:{corpus:9000,grineer:9000},
+  duviri:{sorrow:7200,fear:7200,joy:7200,anger:7200,envy:7200}};
+function roll(c,phases,now=Date.now()){
+  if(!c)return c;
+  let state=String(c.state||'').toLowerCase(),end=Date.parse(c.expiry);
+  const order=Object.keys(phases);
+  if(!(state in phases)||!(end<=now))return c;
+  while(end<=now){state=order[(order.indexOf(state)+1)%order.length];end+=phases[state]*1000}
+  return {state,expiry:new Date(end).toISOString(),estimated:true};
+}
 const when=x=>x?Date.parse(x):NaN;
 function left(ms){if(!(ms>0))return 'updating';const s=Math.floor(ms/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
   return d?d+'d '+h+'h':h?h+'h '+m+'m':m+'m '+String(s%60).padStart(2,'0')+'s'}
@@ -55,8 +71,8 @@ function renderLive(){
   $('livestamp').textContent=live?.fetched?'Updated '+new Date(live.fetched*1000).toLocaleTimeString()+(live.error?' (could not refresh)':''):'';
   if(!d){body.replaceChildren(box('Live info',none(live?.error?'Could not reach warframestat.us: '+live.error:'Loading...')));return}
   const open=[...body.querySelectorAll('details[open]')].map(x=>x.dataset.k);
-  const cyc=(name,c,extra)=>c&&c.state?line(name,c.state[0].toUpperCase()+c.state.slice(1)+(extra||''),c.expiry):null;
-  const worlds=[cyc('Plains of Eidolon',d.cetusCycle),cyc('Orb Vallis',d.vallisCycle),cyc('Cambion Drift',d.cambionCycle),cyc('Earth',d.earthCycle),cyc('Zariman',d.zarimanCycle),cyc('Duviri',d.duviriCycle)].filter(Boolean);
+  const cyc=(name,raw,key)=>{const c=roll(raw,CYCLES[key]);return c&&c.state?line(name,c.state[0].toUpperCase()+c.state.slice(1)+(c.estimated?' (estimated)':''),c.expiry):null};
+  const worlds=[cyc('Plains of Eidolon',d.cetusCycle,'cetus'),cyc('Orb Vallis',d.vallisCycle,'vallis'),cyc('Cambion Drift',d.cambionCycle,'cambion'),cyc('Earth',d.cetusCycle,'earth'),cyc('Zariman',d.zarimanCycle,'zariman'),cyc('Duviri',d.duviriCycle,'duviri')].filter(Boolean);
   const t=trader(d), baro=!t?[none('No trader information')]:here(t)?[line((t.character||'Void Trader')+' is here',t.location,t.expiry),...(list(t.inventory).length?[more('baro','His stock ('+t.inventory.length+')',t.inventory.map(i=>line(i.item,[i.ducats&&i.ducats+' ducats',i.credits&&i.credits.toLocaleString()+' credits'].filter(Boolean).join(', '))),open)]:[])]
     :[line((t.character||'Void Trader')+' arrives',t.location,t.activation)];
   const alerts=list(d.alerts).filter(a=>when(a.expiry)>Date.now()).map(a=>line(rewardText(a.mission?.reward)||'Alert',[a.mission?.type,a.mission?.node,a.mission?.faction].filter(Boolean).join(', '),a.expiry));
@@ -70,7 +86,7 @@ function renderLive(){
     const b=box(s.syndicate+' bounties',line('New set in','',s.expiry));
     s.jobs.forEach((j,i)=>b.append(more(s.syndicate+i,(j.type||'Bounty')+' · level '+list(j.enemyLevels).join('-')+(j.standingStages?' · '+j.standingStages.reduce((a,x)=>a+x,0)+' standing':''),list(j.rewardPool).map(x=>el('div',x)),open)));return b});
   body.replaceChildren(box('Open worlds',...(worlds.length?worlds:[none('No timers')])),box('Void trader',...baro),box('Alerts',...(alerts.length?alerts:[none('No alerts right now')])),
-    box('Sortie',...sortie),box('Archon hunt',...archon),box('Void fissures',tabs,...(fis.length?fis:[none('None open')])),...bounties);
+    box('Sortie',...sortie),box('Archon hunt',...archon),box('Void fissures',tabs,...(fis.length?fis:[none(list(d.fissures).length&&!all.length?'The data source is running behind: every fissure it sent has already ended'+(d.timestamp?' (its data is from '+new Date(d.timestamp).toLocaleString()+')':'')+'.':'None open')])),...bounties);
 }
 function more(key,title,kids,open){const d=el('details');d.dataset.k=key;d.open=open.includes(key);d.append(el('summary',title),...kids);return d}
 
@@ -115,6 +131,7 @@ $('liverefresh').onclick=()=>fetchLive(true);
 const watching=()=>!document.hidden&&(tickerOn()||!$('live').hidden);
 setInterval(()=>{if(!watching())return;let ended=false;
   for(const e of document.querySelectorAll('.timer')){const ms=e.dataset.exp-Date.now();if(ms<=0&&e.textContent!=='updating')ended=true;e.textContent=left(ms)}
+  if(ended&&!$('live').hidden)renderLive();
   if(ended||Date.now()-liveAt>120000)fetchLive()},1000);
 addEventListener('visibilitychange',()=>{if(!document.hidden&&(tickerOn()||!$('live').hidden))fetchLive()});
 addEventListener('focus',()=>{if(tickerOn()||!$('live').hidden)fetchLive()});

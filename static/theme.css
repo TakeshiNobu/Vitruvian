@@ -185,7 +185,7 @@ a{color:var(--hi);text-underline-offset:3px}
 #burger i{display:block;height:2px;background:var(--gold-hi)}
 #navmenu{position:fixed;z-index:40;top:56px;left:14px;width:220px;display:flex;flex-direction:column;gap:4px;padding:8px;background:linear-gradient(170deg,#132421,#070d0c);border:1px solid var(--gold);box-shadow:0 20px 50px rgba(0,0,0,.7)}
 #navmenu button{text-align:left;font-family:var(--head);font-size:18px}
-#arsenal>.bar:first-child,#upgrade>.bar:first-child,#codex>.bar:first-child,#live>.bar,#chart>.bar,#about>.bar{padding-left:70px}
+#arsenal>.bar:first-child,#upgrade>.bar:first-child,#codex>.bar:first-child,#live>.bar,#chart>.bar{padding-left:70px}
 .barpad{width:40px}
 /* ---- ticker ---- */
 :root{--tk:0px}body.ticker-on{--tk:36px;padding-bottom:36px}
@@ -200,7 +200,7 @@ a{color:var(--hi);text-underline-offset:3px}
 .liverow{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(201,164,92,.14)}.liverow b{font-weight:600}
 .fistabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
 details{margin:6px 0}summary{cursor:pointer;color:var(--gold-hi)}details>div{padding:2px 0 2px 14px;font-size:13px}
-.aboutbox{max-width:620px;padding:24px}.aboutbox label{margin:16px 0}
+.aboutbox{padding:4px 28px 20px}.aboutbox label{margin:16px 0}
 /* ---- star chart ---- */
 #chart .pagebody{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;max-width:none}
 #chartmap{container-type:inline-size;position:relative;aspect-ratio:1620/920;width:min(100%,(100vh - 100px - var(--tk))*1620/920);justify-self:center;align-self:start;}
@@ -227,7 +227,7 @@ details{margin:6px 0}summary{cursor:pointer;color:var(--gold-hi)}details>div{pad
 
 /* ultrawide and 1440p: enlarge the text-heavy pages */
 @media (min-width:2400px) and (min-height:1200px){
-  #livebody,#about>:not(header),#ticker{zoom:1.35}
+  #livebody,#about,#ticker{zoom:1.35}
   #chartside{zoom:1.35}
   #chart .pagebody{grid-template-columns:minmax(0,1fr) 380px}
   body.ticker-on{--tk:49px;padding-bottom:49px}
@@ -243,3 +243,7 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 .face .drain{top:0;right:0;border-width:0 0 1px 1px;border-radius:0 0 0 8px}
 #polmenu button{color:var(--ivory)}#polmenu button:hover{color:var(--gold-hi)}#polmenu .pg{width:18px;height:18px}
 @media(min-width:2400px) and (min-height:1200px){.polrow{height:32px}button.polbadge{height:30px;min-width:62px}.polbadge .pg{width:19px;height:19px}#polmenu{min-width:190px;font-size:18px}}
+
+#about{width:min(640px,94vw);height:fit-content;max-height:90vh;background:linear-gradient(170deg,#1a2e2a,#08100f);border:1px solid var(--gold);padding:0}
+#aboutx{position:absolute;top:10px;right:10px;width:36px;height:36px;padding:0}
+.bar .home{font-family:var(--head);font-size:18px}

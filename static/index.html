@@ -72,12 +72,12 @@ section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align
 .fresh{background:rgba(95,211,232,.18)!important;box-shadow:0 0 0 2px var(--hi);transition:background .4s,box-shadow .4s}
 </style><link rel="stylesheet" href="/theme.css">
 <div id="arsenal">
-  <div class="bar"><h1>Arsenal</h1><span class="grow"></span><button id="codexbtn" class="codexbtn">CODEX</button><span class="grow"></span><span class="barpad"></span></div>
+  <div class="bar"><button class="home">Home</button><h1>Arsenal</h1><span class="grow"></span><button id="codexbtn" class="codexbtn">CODEX</button><span class="grow"></span><span class="barpad"></span></div>
   <div class="bar"><input id="lname" placeholder="Loadout name"><button id="save">Save loadout</button><select id="builds"></select><button id="rename">Rename</button><button id="del">Delete</button><button id="export">Export</button><button id="importb">Import</button><input type="file" id="import" accept=".json" hidden></div>
   <div class="wrap"><div><div id="tabs"></div><div id="cards"></div></div><div id="stage"></div><div id="preview"></div></div>
 </div>
 <div id="upgrade" hidden>
-  <div class="bar"><h1 id="title"></h1><span class="grow"></span><span id="configs"></span><span class="grow"></span><button id="pin">Pin to compare</button><button id="clear">Remove all</button><button id="save2">Save</button><button id="back">Back</button></div>
+  <div class="bar"><button class="home">Home</button><h1 id="title"></h1><span class="grow"></span><span id="configs"></span><span class="grow"></span><button id="pin">Pin to compare</button><button id="clear">Remove all</button><button id="save2">Save</button><button id="back">Back</button></div>
   <div class="up">
     <div id="stats" class="panel"><div id="abilities" hidden></div><div id="cap"><h3>Capacity <span id="captext"></span></h3><div class="track"><div id="capbar"></div></div></div>
       <div id="formas"></div><div id="valence" hidden></div>
@@ -93,16 +93,16 @@ section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align
   </div>
 </div>
 <div id="codex" hidden>
-  <div class="bar"><button id="cxback">Back</button><h1 id="cxtitle">Codex</h1><span class="grow"></span><input id="cxsearch" placeholder="Search..."><select id="cxsort"><option value="name">Sort: name</option><option value="mr">Sort: mastery rank</option><option value="type">Sort: type</option><option value="new">Show: new only</option></select><button id="cxclose">Arsenal</button></div>
+  <div class="bar"><button class="home">Home</button><button id="cxback">Back</button><h1 id="cxtitle">Codex</h1><span class="grow"></span><input id="cxsearch" placeholder="Search..."><select id="cxsort"><option value="name">Sort: name</option><option value="mr">Sort: mastery rank</option><option value="type">Sort: type</option><option value="new">Show: new only</option></select><button id="cxclose">Arsenal</button></div>
   <div id="cxbody"></div>
 </div>
-<div id="live" hidden><div class="bar"><h1>Live</h1><span class="grow"></span><span id="livestamp" class="dim"></span><button id="liverefresh">Refresh now</button></div><div id="livebody" class="pagebody"></div></div>
-<div id="chart" hidden><div class="bar"><h1>Star chart</h1><span class="grow"></span><input id="chartq" placeholder="Find a resource or planet..."></div><div class="pagebody"><div id="chartmap"></div><div id="chartside" class="panel"></div></div></div>
-<div id="about" hidden><div class="bar"><h1>About</h1></div><div class="pagebody"><div class="panel aboutbox">
+<div id="live" hidden><div class="bar"><button class="home">Home</button><h1>Live</h1><span class="grow"></span><span id="livestamp" class="dim"></span><button id="liverefresh">Refresh now</button></div><div id="livebody" class="pagebody"></div></div>
+<div id="chart" hidden><div class="bar"><button class="home">Home</button><h1>Star chart</h1><span class="grow"></span><input id="chartq" placeholder="Find a resource or planet..."></div><div class="pagebody"><div id="chartmap"></div><div id="chartside" class="panel"></div></div></div>
+<dialog id="about" aria-label="About"><button id="aboutx" aria-label="Close">&#10005;</button><div class="aboutbox">
   <h2>Vitruvian</h2><p>A Warframe Companion</p><p>Directed by TakeshiNobu - Made by Claude</p><p id="appver"></p><p id="ver" class="dim"></p><p id="checked" class="dim"></p><button id="update">Update game data</button> <button id="appupdate">Check for app update</button><p id="appmsg" class="dim" role="status"></p>
   <label><input type="checkbox" id="tickeron"> Show the live ticker along the bottom</label>
   <label>Ticker direction <select id="tickdir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></label>
-  <h3>What it touches</h3><p class="dim">Only its own folder, plus downloads of community game data, live info from warframestat.us, and app updates from GitHub when you ask for them. It never reads, launches or changes Warframe.</p><p class="dim">An unofficial fan project, not affiliated with Digital Extremes.</p></div></div></div>
+  <h3>What it touches</h3><p class="dim">Only its own folder, plus downloads of community game data, live info from warframestat.us, and app updates from GitHub when you ask for them. It never reads, launches or changes Warframe.</p><p class="dim">An unofficial fan project, not affiliated with Digital Extremes.</p></div></dialog>
 <button id="burger" aria-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button><nav id="navmenu" hidden></nav>
 <div id="ticker" hidden aria-label="Live ticker"><div id="tickrun"></div></div>
 <div id="pop" hidden></div>
