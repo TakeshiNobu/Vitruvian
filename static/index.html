@@ -62,7 +62,7 @@ dialog{width:min(1000px,94vw);height:85vh;background:#0f1622;color:var(--t);bord
 .st{display:inline-block;width:15px;height:15px;vertical-align:-2px}.st svg{width:100%;height:100%}.tname{margin-left:5px}
 .up.noside{grid-template-columns:300px 1fr}.up.noside #collection{grid-column:2}
 .codexbtn{font-size:18px;letter-spacing:4px;padding:8px 40px}
-.slot.over{border-color:var(--hi);background:#1d3550}.slot *{-webkit-user-drag:none}
+.slot.over{border-color:var(--hi);background:#1d3550}.slot *:not([draggable=true]){-webkit-user-drag:none}
 #configs{display:flex;flex-wrap:wrap;gap:2px;max-width:60%;justify-content:center}
 #cxbody{padding:0 20px 30px;max-width:1400px;margin:auto}.cxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
 .cxcard{position:relative;text-align:center}.cxcard b,.cxcard small{display:block}.corner{position:absolute;top:4px;right:6px}
@@ -72,7 +72,7 @@ section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align
 .fresh{background:rgba(95,211,232,.18)!important;box-shadow:0 0 0 2px var(--hi);transition:background .4s,box-shadow .4s}
 </style><link rel="stylesheet" href="/theme.css">
 <div id="arsenal">
-  <div class="bar"><button class="home">Home</button><h1>Arsenal</h1><span class="grow"></span><button id="codexbtn" class="codexbtn">CODEX</button><span class="grow"></span><span class="barpad"></span></div>
+  <div class="bar"><button class="home">Home</button><h1>Arsenal</h1></div>
   <div class="bar"><input id="lname" placeholder="Loadout name"><button id="save">Save loadout</button><select id="builds"></select><button id="rename">Rename</button><button id="del">Delete</button><button id="export">Export</button><button id="importb">Import</button><input type="file" id="import" accept=".json" hidden></div>
   <div class="wrap"><div><div id="tabs"></div><div id="cards"></div></div><div id="stage"></div><div id="preview"></div></div>
 </div>
@@ -80,23 +80,23 @@ section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align
   <div class="bar"><button class="home">Home</button><h1 id="title"></h1><span class="grow"></span><span id="configs"></span><span class="grow"></span><button id="pin">Pin to compare</button><button id="clear">Remove all</button><button id="save2">Save</button><button id="back">Back</button></div>
   <div class="up">
     <div id="stats" class="panel"><div id="abilities" hidden></div><div id="cap"><h3>Capacity <span id="captext"></span></h3><div class="track"><div id="capbar"></div></div></div>
-      <div id="formas"></div><div id="valence" hidden></div>
+      <div id="formas"></div><div id="formacount"></div><div id="valence" hidden></div>
       <label id="attackrow">Attack <select id="attack"></select></label>
       <label><input type="checkbox" id="cond"> Conditional bonuses at max</label>
-      <label>Statuses on target <input type="number" class="num" id="statuses" value="0" min="0" max="10"></label>
-      <label>Combo <input type="number" class="num" id="combo" value="1" min="1" max="12"></label>
-      <div id="focus"></div><div id="out"></div>
+      <label id="statuslab">Statuses on target <input type="number" class="num" id="statuses" value="0" min="0" max="10"></label>
+      <label id="combolab">Combo <input type="number" class="num" id="combo" value="1" min="1" max="12"></label>
+      <div id="out"></div><div id="focus"></div>
       <h3>Manual bonuses</h3><textarea id="custom" placeholder="Rivens, shards, perks&#10;+90% Critical Chance"></textarea>
       <h3>Notes</h3><textarea id="notes"></textarea></div>
     <div id="slots"></div><div id="arcanes"></div>
-    <div id="collection"><div class="bar" style="padding:0 0 8px"><h3 id="picktitle"></h3><span class="grow"></span><input id="search" placeholder="Search..."><select id="type" aria-label="Mod type"><option value="">Type: selected slot</option><option value="Mod">Mods</option><option value="Aura">Aura mods</option><option value="Exilus">Exilus mods</option><option value="Stance">Stance mods</option></select><select id="rarity" aria-label="Rarity"><option value="">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Legendary</option></select><select id="polf"></select><select id="sort"><option value="name">Sort: name</option><option value="drain">Sort: drain</option><option value="rank">Sort: rank</option><option value="prime">Show: Prime only</option></select><label><input type="checkbox" id="all"> Show all</label></div><div id="list"></div><div class="bar" style="justify-content:flex-end;padding:8px 0 0"><button id="actions">ACTIONS</button></div></div>
+    <div id="collection"><div class="bar" style="padding:0 0 8px"><h3 id="picktitle"></h3><span class="grow"></span><input id="search" placeholder="Search..."><select id="type" aria-label="Mod type"><option value="">Type: selected slot</option><option value="Mod">Mods</option><option value="Aura">Aura mods</option><option value="Exilus">Exilus mods</option><option value="Stance">Stance mods</option></select><select id="rarity" aria-label="Rarity"><option value="">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Legendary</option></select><select id="polf"></select><select id="sort"><option value="name">Sort: name</option><option value="drain">Sort: drain</option><option value="rank">Sort: rank</option><option value="prime">Show: Prime only</option></select><label><input type="checkbox" id="all"> Show all</label><button id="actions">ACTIONS</button></div><div id="list"></div></div>
   </div>
 </div>
 <div id="codex" hidden>
   <div class="bar"><button class="home">Home</button><button id="cxback">Back</button><h1 id="cxtitle">Codex</h1><span class="grow"></span><input id="cxsearch" placeholder="Search..."><select id="cxsort"><option value="name">Sort: name</option><option value="mr">Sort: mastery rank</option><option value="type">Sort: type</option><option value="new">Show: new only</option></select><button id="cxclose">Arsenal</button></div>
   <div id="cxbody"></div>
 </div>
-<div id="live" hidden><div class="bar"><button class="home">Home</button><h1>Live</h1><span class="grow"></span><span id="livestamp" class="dim"></span><button id="liverefresh">Refresh now</button></div><div id="livebody" class="pagebody"></div></div>
+<div id="live" hidden><div class="bar"><button class="home">Home</button><h1>Live feed</h1><span class="grow"></span><span id="livestamp" class="dim"></span><button id="liverefresh">Refresh now</button></div><div id="livebody" class="pagebody"></div></div>
 <div id="chart" hidden><div class="bar"><button class="home">Home</button><h1>Star chart</h1><span class="grow"></span><input id="chartq" placeholder="Find a resource or planet..."></div><div class="pagebody"><div id="chartmap"></div><div id="chartside" class="panel"></div></div></div>
 <dialog id="about" aria-label="About"><button id="aboutx" aria-label="Close">&#10005;</button><div class="aboutbox">
   <h2>Vitruvian</h2><p>A Warframe Companion</p><p>Directed by TakeshiNobu - Made by Claude</p><p id="appver"></p><p id="ver" class="dim"></p><p id="checked" class="dim"></p><button id="update">Update game data</button> <button id="appupdate">Check for app update</button><p id="appmsg" class="dim" role="status"></p>
@@ -104,10 +104,10 @@ section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align
   <label>Ticker direction <select id="tickdir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></label>
   <label><input type="checkbox" id="defeed"> Read live info from Digital Extremes' public feed (warframestat.us is the backup)</label>
   <h3>What it touches</h3><p class="dim">Only its own folder, plus downloads of community game data, live info from Digital Extremes' public feed (no login, nothing about you) or warframestat.us, and app updates from GitHub when you ask for them. It never reads, launches or changes Warframe.</p><p class="dim">An unofficial fan project, not affiliated with Digital Extremes.</p></div></dialog>
-<button id="burger" aria-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button><nav id="navmenu" hidden></nav>
+<dialog id="menu" aria-label="Menu"><div id="menugrid"></div></dialog>
 <div id="ticker" hidden aria-label="Live ticker"><div id="tickrun"></div></div>
 <div id="pop" hidden></div>
 <dialog id="act"><div class="bar"><h2 id="acttitle"></h2><span class="grow"></span><span id="actnote" class="dim"></span></div><div id="actbody"></div><div class="bar" id="actbtns" style="justify-content:flex-end"></div></dialog>
 <dialog id="swap"><div class="bar" style="position:sticky;top:0;background:#0f1622"><h2 id="swaptitle"></h2><span class="grow"></span><span id="swapcount" class="dim"></span><input id="swapq" placeholder="Search..."><button id="swapx">Close</button></div><div id="swapgrid"></div></dialog>
 <div id="status" role="status" style="position:fixed;bottom:8px;right:16px;color:var(--gold)"></div>
-<script src="/app.js"></script><script src="/codex.js"></script><script src="/pages.js"></script>
+<script src="/abilities.js"></script><script src="/app.js"></script><script src="/codex.js"></script><script src="/pages.js"></script>

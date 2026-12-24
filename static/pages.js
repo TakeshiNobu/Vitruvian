@@ -1,5 +1,10 @@
 // Menu, About, Live, ticker and star chart. Everything here reads public web data only.
-const PAGES=[['arsenal','Arsenal'],['codex','Codex'],['live','Live'],['chart','Star chart'],['about','About']];
+const PAGES=[ // id, name, icon drawn in the app's line style
+  ['arsenal','Arsenal','M32 6 50 20 44 50 32 58 20 50 14 20ZM32 18v30M22 28l10 8 10-8'],
+  ['codex','Codex','M32 14C24 8 14 8 8 10v40c6-2 16-2 24 4 8-6 18-6 24-4V10c-6-2-16-2-24 4ZM32 14v40'],
+  ['live','Live feed','M32 34a2 2 0 1 0 .1 0M21 45a16 16 0 0 1 0-22M43 23a16 16 0 0 1 0 22M13 53a27 27 0 0 1 0-38M51 15a27 27 0 0 1 0 38'],
+  ['chart','Star chart','M32 24a8 8 0 1 0 .1 0M8 40c-6-12 8-24 26-26s32 8 28 18-20 18-34 18S11 47 8 40ZM52 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'],
+  ['about','About','M32 6 58 32 32 58 6 32ZM32 29v15M32 20v1']];
 let liveVisited=false;
 function openPage(id){
   if(id==='about'){renderAbout();$('about').showModal();return} // a window over the current page
@@ -10,13 +15,23 @@ function openPage(id){
 $('aboutx').onclick=()=>$('about').close();
 $('about').onclick=e=>{if(e.target===$('about'))$('about').close()}; // click outside
 for(const b of document.querySelectorAll('.home'))b.onclick=()=>{show('arsenal');renderArsenal()};
-function closeMenu(){$('navmenu').hidden=true;$('burger').setAttribute('aria-expanded','false')}
-$('navmenu').append(...PAGES.map(([id,name])=>btn(name,()=>{closeMenu();
-  if(id==='arsenal'){show('arsenal');renderArsenal()}else if(id==='codex')openCodex();else openPage(id)})));
-$('burger').onclick=e=>{e.stopPropagation();const open=$('navmenu').hidden;$('navmenu').hidden=!open;$('burger').setAttribute('aria-expanded',String(open));
-  const cur=SCREENS.find(s=>!$(s).hidden);[...$('navmenu').children].forEach((b,i)=>b.classList.toggle('on',PAGES[i][0]===cur))};
-addEventListener('click',e=>{if(!$('navmenu').contains(e.target))closeMenu()});
-addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
+// Escape opens the menu in the middle of the screen
+function openMenu(){
+  hidePop();hidePols();
+  const cur=SCREENS.find(s=>!$(s).hidden);
+  $('menugrid').replaceChildren(...PAGES.map(([id,name,d])=>{const b=btn('',()=>{$('menu').close();
+      if(id==='arsenal'){show('arsenal');renderArsenal()}else if(id==='codex')openCodex();else openPage(id)},'menutile'+(id===cur?' on':''));
+    const i=el('span',null,'mi');i.innerHTML='<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';
+    b.append(i,el('b',name));if(id==='codex'&&cxNew)b.append(el('small',cxNew+' new','newtag'));return b}));
+  $('menu').showModal();
+}
+$('menu').onclick=e=>{if(e.target===$('menu'))$('menu').close()};
+addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.repeat||e.defaultPrevented)return;
+  if($('polmenu')){hidePols();return}
+  if(document.querySelector('dialog[open]'))return; // Escape closes that window first
+  e.preventDefault();openMenu();
+});
 
 async function renderAbout(){
   const j=await(await fetch('/api/about')).json();

@@ -5,8 +5,9 @@ const getJSON=async u=>{const r=await fetch(u),j=await r.json();if(!r.ok)throw E
 const wiki=x=>/^https:\/\/wiki\.warframe\.com\//.test(x.wikiaUrl||'')?x.wikiaUrl:'https://wiki.warframe.com/w/'+encodeURIComponent(x.name.replace(/ /g,'_'));
 const link=(text,url)=>{const a=el('a',text);if(/^https:\/\//.test(url||'')){a.href=url;a.target='_blank';a.rel='noreferrer noopener'}return a};
 const num=v=>typeof v==='number'?+v.toFixed(3):v;
+let cxNew=0;
 async function badge(){try{cxIndex=await getJSON('/api/codex')}catch{return}
-  const n=cxIndex.reduce((s,c)=>s+c.changed,0);$('codexbtn').textContent='CODEX'+(n?' \u25cf '+n+' new':'');$('codexbtn').classList.toggle('on',!!n)}
+  cxNew=cxIndex.reduce((s,c)=>s+c.changed,0)}
 async function openCodex(state){
   const turn=++cxTurn;CX={...(state||{view:'home'})};record({s:'codex',cx:cxClean(CX)});show('codex');const body=$('cxbody');
   $('cxsearch').hidden=$('cxsort').hidden=CX.view!=='list';
@@ -83,7 +84,6 @@ function drawPage(x){
   for(const [name,v] of Object.entries(views)){const fields=v.slice(0,-1), b=btn(name+(ch&&Object.keys(ch.fields).some(f=>fields.includes(f))?' \u25cf':''),()=>pick(name));b.dataset.n=name;tabs.append(b)}
   body.replaceChildren(head,tabs,pane);pick('Overview');scrollTo(0,0);
 }
-$('codexbtn').onclick=()=>openCodex();
 $('cxback').onclick=()=>history.back();
 $('cxclose').onclick=()=>{show('arsenal');renderArsenal()};
 $('cxsearch').oninput=$('cxsort').onchange=()=>drawList();
