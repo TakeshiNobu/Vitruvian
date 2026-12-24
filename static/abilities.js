@@ -55,7 +55,7 @@ function abilitySource(build,m,rank,t,start,log,skipped,skipAt){
 }
 // bonuses that are not mods on the frame: Helminth Empower, and Pax Bolt on the secondary
 function abilityOther(build,t,log){
-  if(build.cat!=='Warframes')return;
+  if(build.cat!=='Warframes'||build.bare)return;
   if(/HelminthStrengthAbility$/.test(build.helminth?.id||''))abAdd(t,log,AB_S,50,'Empower (Helminth)','next cast, max rank');
   const e=L.items.secondary, sec=e&&e.configs[e.active];
   for(const s of sec?.slots||[]){const m=s.kind==='Arcane'&&find(s.id);if(m?.name!=='Pax Bolt')continue;
@@ -74,7 +74,7 @@ function abilityBreakdown(log){
   for(const k of AB_KEYS){const list=log.filter(x=>x.k===k);if(!list.length)continue;
     box.append(el('h4',AB_SHORT(k)));
     for(const x of list){const row=el('div',null,'abrow2'+(x.off||x.only?' off':''));
-      row.append(el('span',x.from+(x.when?' · '+x.when:'')+(x.only?' · ability '+x.only+' only':'')),el('b',(x.set?'= '+x.v+'%':signed(x.v))+(x.off?' (off)':'')));box.append(row)}}
+      row.append(el('span',x.from+(x.when?' · '+x.when:'')+(x.only?' · ability '+x.only+' only':'')),el('b',(x.set?'= '+x.v+'%':signed(x.v))+(x.off?' (off)':''),(x.set?x.v>=100:x.v>0)?'buff':'nerf'));box.append(row)}}
   if(!box.children.length)return el('span');
   box.prepend(el('h3','What is changing your abilities'));
   if(log.some(x=>x.off))box.append(el('p','Tick "Conditional bonuses at max" to count the ones marked off.','dim'));

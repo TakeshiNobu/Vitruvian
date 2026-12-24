@@ -256,7 +256,8 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 #pop.abpop{text-align:left;--r:var(--gold);width:clamp(280px,18vw,360px)}#pop.abpop table{width:100%;margin:6px 0}#pop.abpop td:last-child{text-align:right;color:var(--gold-hi)}#pop.abpop small{display:block}
 #out th{text-align:left;color:var(--gold-hi);font-family:var(--head);font-weight:400;font-size:18px;letter-spacing:.14em;text-transform:uppercase}
 #preview th{text-align:left;color:var(--gold-hi);font-family:var(--head);font-weight:400;font-size:18px;letter-spacing:.14em;text-transform:uppercase}
-.abwhy h4{margin:8px 0 2px;color:var(--gold);font-weight:600;font-size:13px}.abrow2{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:1px 0}.abrow2 b{white-space:nowrap;color:#74e6a8}.abrow2.off{opacity:.55}.abrow2.off b{color:var(--d)}
+.abwhy h4{margin:8px 0 2px;color:var(--gold);font-weight:600;font-size:13px}.abrow2{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:1px 0}.abrow2 b{white-space:nowrap}.abrow2.off{opacity:.55}
+#out .buff{color:#5fe07f}#out .nerf{color:#ff6b63}
 .helmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:12px;max-height:52vh;overflow:auto}
 .helm-tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px}.helm-tile .abimg{width:48px;height:48px}.helm-tile small{color:var(--d)}
 #formacount .chip{margin:2px 0 6px}
@@ -268,3 +269,10 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 .tabdots{display:flex;align-items:center;gap:7px;justify-content:center;margin-top:6px}
 .tabdots i{width:7px;height:7px;transform:rotate(45deg);border:1px solid var(--gold)}.tabdots i.on{background:var(--gold-hi)}
 .tabdots kbd{font-size:11px;border:1px solid var(--gold);padding:0 5px;margin-left:6px}
+
+/* ---- favourites in the swap window ---- */
+.tilewrap{position:relative;display:grid}
+.tilewrap .heart{position:absolute;top:4px;right:4px;width:34px;height:34px;padding:6px;min-height:0}
+.tilewrap .heart,.tilewrap .heart:hover,.tilewrap .heart.on{background:none;border:0;box-shadow:none}
+.heart svg{display:block;width:100%;height:100%;fill:rgba(5,9,8,.55);stroke:var(--gold);stroke-width:2;stroke-linejoin:round}
+.heart:hover svg{stroke:#ff8f9b}.heart.on svg{fill:#ff5f73;stroke:#ff5f73}

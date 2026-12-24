@@ -127,7 +127,7 @@ function attacks(it){return it.attacks?.length?it.attacks:[{name:'Normal',damage
 function results(build){
   const it=D[build.cat].find(x=>x.name===build.item); if(!it)return null;
   const {t,log,skipped,elements,phys}=totals(build), flat=applyShards(build,t,elements,skipped,log), p=k=>(t[k]||0)/100, r=[];
-  if(build.cat==='Warframes'&&L.focus==='Unairu')flat.Armor=(flat.Armor||0)+200;
+  if(build.cat==='Warframes'&&L.focus==='Unairu'&&!build.bare)flat.Armor=(flat.Armor||0)+200;
   if(build.cat==='Warframes'||build.cat==='Sentinels'||build.cat==='Pets'){
     const wf=build.cat==='Warframes', up=(v,n)=>wf&&v?v+n:v||0, hp=up(it.health,100)*(1+p('Health')), sh=up(it.shield,100)*(1+p('Shield Capacity')), ar=(it.armor||0)*(1+p('Armor'));
     r.push(['Effective health',Math.round(hp*(1+ar/300)+sh),1],['Health',Math.round(hp)],['Shields',Math.round(sh)],['Armor',Math.round(ar)],['Energy',Math.round(up(it.power,50)*(1+p('Energy Max')))]);
@@ -153,7 +153,7 @@ function results(build){
   for(let i=0;i<order.length;i+=2){const x=order[i],y=order[i+1];
     if(y)add(COMBO[[x[0],y[0]].sort().join('+')],x[1]+y[1]);else add(x[0],x[1]);}
   for(const k of ['Blast','Radiation','Gas','Magnetic','Viral','Corrosive'])if(t[k])add(k.toLowerCase(),base*p(k));
-  const talons=L.focus==='Madurai'&&['Primary','Secondary','Melee'].includes(build.cat);
+  const talons=L.focus==='Madurai'&&!build.bare&&['Primary','Secondary','Melee'].includes(build.cat);
   const ips=['impact','puncture','slash'].filter(k=>dmg[k]>0).map(k=>[k,dmg[k]]), ipsTotal=ips.reduce((n,[,v])=>n+v,0);
   // Tau pairs with a physical MOD: Impact = Bind, Puncture = Marrow, Slash = Rend
   if(t['Tau Damage']){
@@ -246,13 +246,21 @@ function statLabel(k){
   if(PAIR[type])td.append(' (',glyph(PAIR[type][0]),' + ',glyph(PAIR[type][1]),')');
   return td;
 }
+// what a stat reads with nothing equipped, so mods that lower it can show red and ones that raise it green
+const bare=b=>({...b,bare:true,custom:'',helminth:null,slots:b.slots.map(s=>({...s,id:null}))});
+function effect(k,v,base){
+  const d=parseFloat(v)-parseFloat(base??0);
+  return !d||Number.isNaN(d)?'':(d>0)!==(k==='Reload')?'buff':'nerf';
+}
 function statTable(b){
   const t=el('table'), now=b&&results(b); if(!now)return t;
+  const base=$('upgrade').hidden?null:new Map(results(bare(b)).r);
   const old=pins[role]&&pins[role].item===b.item?results(pins[role]):null;
   for(const [k,v,big] of now.r){if(k===AB_KEYS[0]){const h=el('tr'),th=el('th','Ability');th.colSpan=2;h.append(th);t.append(h)}
     const tr=el('tr'),td=el('td',v.toLocaleString(),big?'big':'');
     const prev=!$('upgrade').hidden&&old?.r.find(x=>x[0]===k)?.[1];
     if(typeof v==='number'&&typeof prev==='number'&&prev){const c=(v/prev-1)*100;td.append(el('div',(c>=0?'+':'')+c.toFixed(1)+'% vs pinned',c<0?'bad':'good'))}
+    if(base){const c=effect(k,v,base.get(k));if(c)td.classList.add(c)}
     tr.append(statLabel(k),td);t.append(tr)}
   return t;
 }
@@ -293,12 +301,26 @@ function preview(){
   if(role==='frame')P.append(el('span','Archon shards: '+frameShards().filter(Boolean).length+' / 5','chip'),shardRow());
   P.append(statTable(b));
 }
+// favourites: kept with the app's other settings, by game id so a name change does not lose them
+let favs=new Set();try{const v=JSON.parse(localStorage.getItem('favourites'));if(Array.isArray(v))favs=new Set(v)}catch{}
+function heart(x){
+  const on=favs.has(x.uniqueName), b=btn('',()=>{
+    favs[favs.has(x.uniqueName)?'delete':'add'](x.uniqueName);
+    try{localStorage.setItem('favourites',JSON.stringify([...favs]))}catch{say('Could not save that favorite')}
+    const top=$('swap').scrollTop;renderSwap();$('swap').scrollTop=top;
+  },'heart'+(on?' on':''));
+  b.title=on?'Remove from favorites':'Add to favorites';b.setAttribute('aria-label',b.title+': '+x.name);b.setAttribute('aria-pressed',on);
+  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.6 2.5 12 2.5 8.4A5 5 0 0 1 12 6.2a5 5 0 0 1 9.5 2.2c0 3.6-2.5 7.2-9.5 12.1z"/></svg>';
+  return b;
+}
 function openSwap(r){swapRole=r;$('swapq').value='';$('swaptitle').textContent='Swap '+ROLES[r][0].toLowerCase();renderSwap();$('swap').showModal();$('swapq').focus()}
 function renderSwap(){
   const q=$('swapq').value.toLowerCase(), all=ROLES[swapRole][1].flatMap(c=>pickable(c).map(x=>[c,x])).filter(([,x])=>x.name.toLowerCase().includes(q));
+  all.sort(([,a],[,b])=>favs.has(b.uniqueName)-favs.has(a.uniqueName)); // stable, so each group stays in name order
   $('swapcount').textContent=all.length+' items';
   $('swapgrid').replaceChildren(...all.map(([c,x])=>{const d=btn(x.name,()=>{equip(swapRole,c,x.name);hover=swapRole;$('swap').close();renderArsenal()},'tile');
-    d.prepend(pic(x,'thumb'));d.append(el('small',(x.type||c)+(x.masteryReq?' · MR '+x.masteryReq:'')));return d}));
+    d.prepend(pic(x,'thumb'));d.append(el('small',(x.type||c)+(x.masteryReq?' · MR '+x.masteryReq:'')));
+    const w=el('div',null,'tilewrap');w.append(d,heart(x));return w}));
 }
 function openUpgrade(r){
   role=r;record({s:'upgrade',role:r});B=build(r);sel=Math.max(0,B.slots.findIndex(s=>s.kind==='Mod'));
@@ -480,7 +502,7 @@ function renderStats(){
   const used=B.slots.reduce((n,s)=>n+Math.max(0,drain(s)),0), cap=(hasReactor(role)?60:30)+builtIn()+B.slots.reduce((n,s)=>n+Math.max(0,-drain(s)),0);
   $('captext').textContent=(cap-used)+' / '+cap;$('capbar').style.width=Math.min(100,used/cap*100)+'%';$('cap').className=used>cap?'bad':'';
   const table=statTable(B);$('out').replaceChildren(table);
-  if(B.cat==='Warframes'){const tr=el('tr'),td=el('td');td.colSpan=2;td.append(abilityBreakdown(results(B).abilityLog));tr.append(td);table.rows[AB_KEYS.length].after(tr)}
+  if(B.cat==='Warframes'){const tr=el('tr'),td=el('td');td.colSpan=2;td.append(abilityBreakdown(results(B).abilityLog),shardSummary());tr.append(td);table.rows[AB_KEYS.length].after(tr)}
   if(adversary(B.item)&&!B.valence)$('out').prepend(el('p','Pick your valence bonus above so the damage is right.','bad'));
   const melee=isMelee(B);$('combolab').hidden=!melee;
   // Condition Overload on melee; a few gun mods (Galvanized) count statuses too
@@ -587,7 +609,22 @@ const SHARDS={
 const TAUIMG={ArchonShardAmar:'ArchonShardAmarMythicGlow',ArchonShardNira:'ArchonShardNiraMythicGlow',ArchonShardBoreal:'ArchonShardBorealMythicGlow',ArchonShardOrange:'ArchonShardOrangeMythicGlow',ArchonShardViolet:'ArchonShardVioletMythicGlow',ArchonShardGreen:'ArchonShardMythicGreenGlow'};
 const frameShards=()=>(L.items.frame?.shards||[]).map(x=>x&&SHARDS[x.c]?.[2][x.o]?x:null);
 const shardVal=x=>SHARDS[x.c][2][x.o][x.tau?2:1];
-const shardText=x=>(x.tau?'Tauforged ':'')+x.c+': +'+shardVal(x)+' '+SHARDS[x.c][2][x.o][0];
+// "Ability Duration %" and 15 read as "Ability Duration" and "+15%"
+const shardBonus=x=>SHARDS[x.c][2][x.o][0].replace(' %','');
+const shardAmount=(x,n=1)=>'+'+shardVal(x)*n+(/ %/.test(SHARDS[x.c][2][x.o][0])?'%':'');
+const shardKind=x=>(x.tau?'Tauforged ':'')+x.c+' shard';
+const shardText=x=>shardKind(x)+': '+shardAmount(x)+' '+shardBonus(x);
+// every shard picked on the arsenal screen, by the bonus it gives; the same shard twice is one line
+function shardSummary(){
+  const box=el('div',null,'abwhy'), groups=new Map();
+  for(const x of frameShards().filter(Boolean)){const k=[x.c,x.o,!!x.tau].join();groups.set(k,[x,(groups.get(k)?.[1]||0)+1])}
+  if(!groups.size)return box;
+  box.append(el('h3','Archon shards'));
+  for(const [x,n] of groups.values()){const key=SHARDS[x.c][2][x.o][3], row=el('div',null,'abrow2'), name=el('span',shardBonus(x));
+    name.append(el('small',shardKind(x)+(n>1?' x'+n:'')+(!key?' · not in the totals':/^(Ability|f-)/.test(key)?'':' · counts on weapons'),'dim'));
+    row.append(name,el('b',shardAmount(x,n),'buff'));box.append(row)}
+  return box;
+}
 function shardPic(x){
   const d=el('span',null,'gem'+(x?' lit'+(x.tau?' tau':''):''));
   if(!x)return d;
@@ -613,12 +650,11 @@ function pickShard(n){
 function applyShards(build,t,elements,skipped,log){
   const flat={}, cond=$('cond').checked, add=(k,v)=>t[k]=(t[k]||0)+v, all=frameShards().filter(Boolean);
   const wf=build.cat==='Warframes', weapon=['Primary','Secondary','Melee'].includes(build.cat);
-  if(!wf&&!weapon)return flat;
+  if(build.bare||(!wf&&!weapon))return flat;
   for(const x of all){const [label,,,key]=SHARDS[x.c][2][x.o], v=shardVal(x);
     if(wf){
-      if(key?.startsWith('Ability')){add(key,v);log?.push({k:key,v,from:(x.tau?'Tauforged ':'')+x.c+' shard'})}
+      if(key?.startsWith('Ability')){add(key,v);log?.push({k:key,v,from:label.replace(' %','')+' · '+shardKind(x)})}
       else if(key?.startsWith('f-'))flat[key.slice(2)]=(flat[key.slice(2)]||0)+v;
-      else if(!key)skipped.push(shardText(x));
     }else if(build.cat==='Melee'){
       if(key==='melee-cd')add('Critical Damage',v);
       if(key==='violet-cd'){const e=+(results(L.items.frame.configs[L.items.frame.active]).r.find(r=>r[0]==='Energy')?.[1]||0);add('Critical Damage',e>500?v*2:v)}
