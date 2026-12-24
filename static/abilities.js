@@ -94,30 +94,43 @@ function abilityList(b,it){
   return list;
 }
 const abilityPic=a=>a.imageName?pic(a,'abimg'):el('span','\u25C7','abimg glyph');
+const DAMAGE_BUFFS=['Roar','Eclipse',"Xata's Whisper"];
+const DAMAGE_BUFF_SLOT={Brysko:'Blood Gambit',Chroma:'Vex Armor','Cyte-09':'Resupply',Mirage:'Eclipse',Octavia:'Amp',Oraxia:'Silken Stride',Rhino:'Roar',Temple:"Ripper's Wail",Uriel:'Demonium',Xaku:"Xata's Whisper"};
 function abilityCard(a,n){
   const now=results(B), value=k=>parseInt(now.r.find(x=>x[0]===k)?.[1]||'100',10);
   const only=now.abilityLog.filter(x=>x.only===n+1&&x.k===AB_S).reduce((s,x)=>s+x.v,0);
-  const out=[el('b',a.name)];
-  if(a.replaced)out.push(el('small','Helminth, in place of '+a.replaced,'good'));
-  out.push(el('p',clean(a.description||'')));
-  const table=el('table'), row=(k,v)=>{const tr=el('tr');tr.append(el('td',k),el('td',v));table.append(tr)};
-  const base=HELM.energy[a.uniqueName]??helminthEntry(a.uniqueName)?.energy;
-  if(base){const eff=Math.min(175,value(AB_E)), cost=Math.max(base*.25,base*(2-eff/100));
-    row('Energy cost',+cost.toFixed(2)+(cost!==base?' (base '+base+')':''))}
-  for(const k of AB_KEYS)row(AB_SHORT(k),(value(k)+(k===AB_S?only:0))+'%');
-  out.push(table);
+  const stats={STR:value(AB_S)+only,DUR:value(AB_D),RNG:value(AB_R),EFF:Math.min(175,value(AB_E))};
   const frame=plain(B.item), augments=MODS.filter(m=>m.compatName===frame&&statsAt(m,0).join(' ').includes(a.name+' Augment'));
-  for(const m of augments){const on=B.slots.some(s=>s.id===m.uniqueName), text=statsAt(m,m.levelStats.length-1).join(' ').split(a.name+' Augment:')[1]||'';
-    out.push(el('p',m.name+(on?' (equipped): ':' (augment, not equipped): ')+text.trim(),on?'good':'dim'))}
-  out.push(el('small','Click to swap this ability with a Helminth one','dim'));
-  return out;
+  const equipped=augments.filter(m=>B.slots.some(s=>s.id===m.uniqueName)).map(m=>m.name);
+  const armor=Number(now.r.find(x=>x[0]==='Armor')?.[1])||0;
+  const panel=abilityPanel(a,stats,equipped,armor);
+  const head=[el('b',a.name)];
+  if(a.replaced)head.push(el('small','Helminth, in place of '+a.replaced,'good'));
+  const about=el('p',clean(a.description||''));head.push(about);
+  const foot=augments.map(m=>{const on=equipped.includes(m.name), text=statsAt(m,m.levelStats.length-1).join(' ').split(a.name+' Augment:')[1]||'';
+    return el('p',m.name+(on?' (equipped): ':' (augment, not equipped): ')+clean(text),on?'good':'dim')});
+  if(panel?.assumed.length)foot.push(el('small','Assumes: '+panel.assumed.join(', '),'dim'));
+  foot.push(el('small','Click to swap this ability with a Helminth one','dim'));
+  if(!panel){
+    const table=el('table'), base=HELM.energy[a.uniqueName]??helminthEntry(a.uniqueName)?.energy;
+    if(base)table.append(statRow('Drain',{v:Math.max(base*.25,base*(2-stats.EFF/100))},base,''));
+    return {tabs:[],draw:()=>[...head,table,...foot]};
+  }
+  return {tabs:panel.tabs,draw:i=>{
+    if(!panel.tabs.length)return [...head,panel.body(0),...foot];
+    if(panel.desc)about.textContent=panel.desc(i);
+    const dots=el('div',null,'tabdots');panel.tabs.forEach((t,j)=>dots.append(el('i',null,j===i?'on':'')));dots.append(el('kbd','Tab'));
+    return [...head,dots,el('h4',panel.tabs[i]),panel.body(i),...foot];
+  }};
 }
 function abilityPop(node,a,n){
   node.onmouseenter=node.onfocus=()=>{clearTimeout(popTimer);popTimer=setTimeout(()=>{if(!node.isConnected||$('act').open)return;
-    const p=$('pop');p.className='abpop';p.replaceChildren(...abilityCard(a,n));p.hidden=false;
-    const r=node.getBoundingClientRect();
-    p.style.left=Math.max(8,Math.min(innerWidth-p.offsetWidth-8,r.left))+'px';
-    p.style.top=Math.max(8,Math.min(innerHeight-p.offsetHeight-8,r.bottom+8))+'px';},120)};
+    const p=$('pop'), card=abilityCard(a,n);p.className='abpop';abTab=0;
+    const draw=()=>{p.replaceChildren(...card.draw(abTab));
+      const r=node.getBoundingClientRect();
+      p.style.left=Math.max(8,Math.min(innerWidth-p.offsetWidth-8,r.left))+'px';
+      p.style.top=Math.max(8,Math.min(innerHeight-p.offsetHeight-8,r.bottom+8))+'px';};
+    abOpen=card.tabs.length?{node,draw,count:card.tabs.length}:null;p.hidden=false;draw();},120)};
   node.onmouseleave=node.onblur=hidePop;
 }
 function renderAbilities(){
@@ -131,15 +144,18 @@ function renderAbilities(){
 function helminthScreen(n){
   hidePop();
   const it=item(), own=plain(B.item), has=new Set(abilityList(B,it).map(a=>a.uniqueName));
+  // Roar, Eclipse and Xata's Whisper can only replace one set ability on these frames.
+  const slotName=it.abilities[n].name, only=DAMAGE_BUFF_SLOT[own.split(' ')[0]];
+  const blocked=x=>DAMAGE_BUFFS.includes(x.name)&&only&&only.toLowerCase()!==slotName.toLowerCase();
   const q=el('input');q.placeholder='Search abilities...';
   const grid=el('div',null,'helmgrid'), wrap=el('div');
   const draw=()=>{const s=q.value.toLowerCase();
-    grid.replaceChildren(...HELM.helminth.filter(x=>!has.has(x.id)&&plain(x.from)!==own&&(x.name+' '+x.from).toLowerCase().includes(s)).map(x=>{
+    grid.replaceChildren(...HELM.helminth.filter(x=>!has.has(x.id)&&plain(x.from)!==own&&!blocked(x)&&(x.name+' '+x.from).toLowerCase().includes(s)).map(x=>{
       const a=helminthAbility(x), b=btn('',()=>{B.helminth={slot:n,id:x.id};closeAct()},'helm-tile');
       b.title=clean(a.description||'');b.append(abilityPic(a),el('b',x.name),el('small',x.from));return b}))};
   q.oninput=draw;draw();wrap.append(q,grid);
   const was=B.helminth&&B.helminth.slot===n;
-  screen('Helminth: replace '+abilityList(B,it)[n].name,'A frame can hold one Helminth ability per config',wrap,
+  screen('Helminth: replace '+abilityList(B,it)[n].name,'A frame can hold one Helminth ability per config'+(only&&only.toLowerCase()!==slotName.toLowerCase()?'. Roar, Eclipse and Xata\'s Whisper can only replace '+only+' on this frame.':''),wrap,
     [...(B.helminth?[btn(was?'Restore '+it.abilities[n].name:'Remove Helminth ability',()=>{delete B.helminth;closeAct()})]:[]),btn('Cancel',closeAct)]);
   q.focus();
 }

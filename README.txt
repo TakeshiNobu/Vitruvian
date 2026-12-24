@@ -28,3 +28,6 @@ WHILE GAMING
 
 SOURCE CODE
   The source folder holds the Rust project. You do not need it to run the app.
+
+Ability formulas: WARFRAME Wiki (https://wiki.warframe.com), CC BY-NC-SA 3.0,
+non-commercial. See src/LICENSE-wiki-ability-data.txt.

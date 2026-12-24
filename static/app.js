@@ -524,7 +524,7 @@ function render(){
 }
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:H,body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j};
 const say=m=>{$('status').textContent=m;clearTimeout(say.t);say.t=setTimeout(()=>$('status').textContent='',5000)};
-async function loadData(){D=await(await fetch('/api/data')).json();HELM=await(await fetch('/abilities.json')).json();
+async function loadData(){D=await(await fetch('/api/data')).json();HELM=await(await fetch('/abilities.json')).json();STATS=await(await fetch('/stats.json')).json();
   while(!D.Warframes.length){say('Downloading game data, first run only...');await new Promise(r=>setTimeout(r,3000));D=await(await fetch('/api/data')).json()}
   prep();$('ver').textContent='Data '+(D.version||'missing')}
 async function refresh(){await loadData();if(typeof badge==='function')badge()}
@@ -560,7 +560,8 @@ $('rename').onclick=async()=>{
 $('lname').oninput=()=>L.name=$('lname').value;
 $('builds').onchange=()=>{const b=saved[$('builds').value];$('builds').value='';if(b)try{open_(b)}catch(e){say(e.message)}};
 $('del').onclick=async()=>{if(saved.some(b=>b.name===L.name)&&confirm('Delete saved loadout "'+L.name+'"?')){await post('/api/delete',{name:L.name});await loadSaved();say('Moved to builds/history')}else say('Nothing saved under that name')};
-$('export').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(L,null,1)],{type:'application/json'}));a.download=(L.name||'loadout')+'.json';a.click()};
+$('export').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(L,null,1)],{type:'application/json'}));a.download=(L.name||'loadout')+'.json';a.click();
+  screen('Loadout exported','Saved to your Downloads folder as "'+a.download+'"',el('p','This is a backup copy of the loadout; Import loads it back. If a file with that name already exists, Windows adds a number to the new one.'),[btn('OK',closeAct)])};
 $('importb').onclick=()=>$('import').click();
 $('import').onchange=async e=>{try{open_(JSON.parse(await e.target.files[0].text()));say('Imported. Click Save to keep it.')}catch{say('That file is not a build.')}e.target.value=''};
 $('update').onclick=async()=>{say('Checking…');try{const j=await post('/api/update',{});await refresh();renderArsenal();say(j.problems?.length?'Some sources failed: '+j.problems.join('; '):j.updated?'Updated':'Already current')}catch(e){say('Update failed: '+e.message)}};

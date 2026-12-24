@@ -1,0 +1,9 @@
+static/stats.json (ability formulas)
+
+Data sourced from the WARFRAME Wiki (https://wiki.warframe.com), modules
+Module:Maximization/data and Module:Ability/data, via the JSON conversion at
+https://github.com/420gaming420/wf-wiki-module-data
+Changes: reduced to output labels, formulas and inputs; wiki markup removed.
+
+Licensed CC BY-NC-SA 3.0: https://creativecommons.org/licenses/by-nc-sa/3.0/
+Non-commercial use only. The adapted data file is shared under the same licence.

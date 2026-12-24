@@ -260,3 +260,11 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 .helmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:12px;max-height:52vh;overflow:auto}
 .helm-tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px}.helm-tile .abimg{width:48px;height:48px}.helm-tile small{color:var(--d)}
 #formacount .chip{margin:2px 0 6px}
+
+#pop.abpop h4{margin:4px 0 0;color:var(--gold);font-family:var(--head);font-weight:400;font-size:16px;text-transform:uppercase}
+#pop.abpop td{padding:1px 0;vertical-align:top}#pop.abpop td:last-child{white-space:nowrap;padding-left:10px}
+#pop.abpop td.buff{color:#5fe07f}#pop.abpop td.nerf{color:#ff6b63}
+#pop.abpop .st svg,#pop.abpop .en svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
+.tabdots{display:flex;align-items:center;gap:7px;justify-content:center;margin-top:6px}
+.tabdots i{width:7px;height:7px;transform:rotate(45deg);border:1px solid var(--gold)}.tabdots i.on{background:var(--gold-hi)}
+.tabdots kbd{font-size:11px;border:1px solid var(--gold);padding:0 5px;margin-left:6px}
