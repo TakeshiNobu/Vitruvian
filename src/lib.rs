@@ -1,5 +1,6 @@
 //! Vitruvian core, a local Warframe companion. Never reads, launches or modifies the game.
 pub mod codex;
+mod update;
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
@@ -173,6 +174,8 @@ impl Store {
         match path {
             "/api/update" => self.update(body["force"].as_bool().unwrap_or(false)),
             "/api/seen" => codex::seen(self, &body),
+            "/api/appcheck" => self.app_check(),
+            "/api/appupdate" => self.app_install(),
             "/api/save" => {
                 let name = slug(codex::text(&body, "name"))?;
                 let file = builds.join(format!("{name}.json"));

@@ -20,6 +20,15 @@ async function renderAbout(){
   $('checked').textContent=j.checked?'Last checked '+new Date(j.checked*1000).toLocaleString():'';
 }
 $('update').addEventListener('click',()=>setTimeout(renderAbout,4000));
+let appNext=null; // version offered by the last check
+$('appupdate').onclick=async()=>{const b=$('appupdate'),m=$('appmsg');b.disabled=true;
+  try{
+    if(appNext){m.textContent='Downloading '+appNext+'...';const j=await post('/api/appupdate',{});appNext=null;b.textContent='Check for app update';
+      m.textContent='Version '+j.installed+' is installed. Close Vitruvian and open it again.';b.textContent='Restart to finish';return}
+    else{m.textContent='Checking...';appNext=(await post('/api/appcheck',{})).latest;
+      if(appNext){b.textContent='Install '+appNext;m.textContent='Version '+appNext+' is available.'}else m.textContent='You have the newest version.'}
+  }catch(e){m.textContent=e.message}
+  b.disabled=false};
 
 // ---------- live world state ----------
 let live=null, liveAt=0, liveBusy=false, fisTab='Normal', tickSig='';

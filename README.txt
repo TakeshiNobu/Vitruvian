@@ -8,6 +8,11 @@ RUN IT
   Choose "More info" then "Run anyway".
   It uses Microsoft's WebView2, which is part of Windows 11 and up-to-date Windows 10.
 
+UPDATING THE APP
+  About page, "Check for app update", then "Install". Close and reopen.
+  The previous version is kept as vitruvian.old.exe. To roll back, close the app,
+  delete vitruvian.exe and rename vitruvian.old.exe to vitruvian.exe.
+
 BRING YOUR OLD BUILDS OVER
   Copy the "builds" folder from your old ArsenalPlanner folder into this folder.
 
