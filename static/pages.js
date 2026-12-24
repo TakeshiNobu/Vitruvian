@@ -57,10 +57,13 @@ const rewardText=r=>r?(r.asString||r.itemString||[...list(r.items),...list(r.cou
 const trader=d=>d.voidTrader||list(d.voidTraders)[0];
 const here=t=>t&&Date.now()>=when(t.activation)&&Date.now()<when(t.expiry);
 const openFissures=d=>list(d.fissures).filter(f=>when(f.expiry)>Date.now()).sort((a,b)=>(a.tierNum||0)-(b.tierNum||0)||when(a.expiry)-when(b.expiry));
+const deFeed=()=>{try{return localStorage.getItem('defeed')!=='off'}catch{return true}};
+$('defeed').checked=deFeed();
+$('defeed').onchange=e=>{try{localStorage.setItem('defeed',e.target.checked?'on':'off')}catch{}tickSig='';fetchLive(true)};
 async function fetchLive(force){
   if(liveBusy||(!force&&Date.now()-liveAt<60000))return;
   liveBusy=true;
-  try{live=await(await fetch('/api/live')).json()}catch(e){live={data:live?.data||null,error:e.message,fetched:live?.fetched}}
+  try{live=await(await fetch('/api/live?de='+(deFeed()?1:0))).json()}catch(e){live={data:live?.data||null,error:e.message,fetched:live?.fetched}}
   liveAt=Date.now();liveBusy=false;renderTicker();if(!$('live').hidden)renderLive();
 }
 function box(title,...kids){const s=el('section',null,'panel');s.append(el('h3',title),...kids);return s}
@@ -68,8 +71,8 @@ function line(main,sub,iso){const r=el('div',null,'liverow'),t=el('div');t.appen
 const none=t=>el('p',t,'dim');
 function renderLive(){
   const body=$('livebody'), d=live?.data;
-  $('livestamp').textContent=live?.fetched?'Updated '+new Date(live.fetched*1000).toLocaleTimeString()+(live.error?' (could not refresh)':''):'';
-  if(!d){body.replaceChildren(box('Live info',none(live?.error?'Could not reach warframestat.us: '+live.error:'Loading...')));return}
+  $('livestamp').textContent=live?.fetched?'Updated '+new Date(live.fetched*1000).toLocaleTimeString()+(live.source?' from '+live.source:'')+(live.error?' (could not refresh)':live.note?' (DE feed unavailable)':''):'';
+  if(!d){body.replaceChildren(box('Live info',none(live?.error?'Could not get live info. '+live.error:'Loading...')));return}
   const open=[...body.querySelectorAll('details[open]')].map(x=>x.dataset.k);
   const cyc=(name,raw,key)=>{const c=roll(raw,CYCLES[key]);return c&&c.state?line(name,c.state[0].toUpperCase()+c.state.slice(1)+(c.estimated?' (estimated)':''),c.expiry):null};
   const worlds=[cyc('Plains of Eidolon',d.cetusCycle,'cetus'),cyc('Orb Vallis',d.vallisCycle,'vallis'),cyc('Cambion Drift',d.cambionCycle,'cambion'),cyc('Earth',d.cetusCycle,'earth'),cyc('Zariman',d.zarimanCycle,'zariman'),cyc('Duviri',d.duviriCycle,'duviri')].filter(Boolean);
@@ -86,7 +89,10 @@ function renderLive(){
     const b=box(s.syndicate+' bounties',line('New set in','',s.expiry));
     s.jobs.forEach((j,i)=>b.append(more(s.syndicate+i,(j.type||'Bounty')+' · level '+list(j.enemyLevels).join('-')+(j.standingStages?' · '+j.standingStages.reduce((a,x)=>a+x,0)+' standing':''),list(j.rewardPool).map(x=>el('div',x)),open)));return b});
   body.replaceChildren(box('Open worlds',...(worlds.length?worlds:[none('No timers')])),box('Void trader',...baro),box('Alerts',...(alerts.length?alerts:[none('No alerts right now')])),
-    box('Sortie',...sortie),box('Archon hunt',...archon),box('Void fissures',tabs,...(fis.length?fis:[none(list(d.fissures).length&&!all.length?'The data source is running behind: every fissure it sent has already ended'+(d.timestamp?' (its data is from '+new Date(d.timestamp).toLocaleString()+')':'')+'.':'None open')])),...bounties);
+    box('Sortie',...sortie),box('Archon hunt',...archon),box('Invasions',...(list(d.invasions).length?d.invasions.map(i=>line(i.node,[i.attacker,i.defender].filter(x=>x?.reward).map(x=>x.faction+': '+x.reward).join('  |  '))):[none('None listed')])),
+    ...(d.nightwave?.acts?[box('Nightwave',...d.nightwave.acts.map(a=>line(a.title,a.daily?'Daily':'Weekly',a.expiry)))]:[]),
+    ...(list(d.dailyDeals).length?[box("Darvo's deal",...d.dailyDeals.map(x=>line(x.item,x.price+' platinum (was '+x.was+'), '+x.left+' left',x.expiry)))]:[]),
+    box('Void fissures',tabs,...(fis.length?fis:[none(list(d.fissures).length&&!all.length?'The data source is running behind: every fissure it sent has already ended'+(d.timestamp?' (its data is from '+new Date(d.timestamp).toLocaleString()+')':'')+'.':'None open')])),...bounties);
 }
 function more(key,title,kids,open){const d=el('details');d.dataset.k=key;d.open=open.includes(key);d.append(el('summary',title),...kids);return d}
 

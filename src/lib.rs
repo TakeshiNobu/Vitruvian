@@ -1,6 +1,7 @@
 //! Vitruvian core, a local Warframe companion. Never reads, launches or modifies the game.
 pub mod codex;
 mod update;
+pub mod world;
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
@@ -33,7 +34,7 @@ pub struct Store {
     pub root: PathBuf,
     updating: Mutex<()>,
     writing: Mutex<()>,
-    live: Mutex<Option<(f64, Value)>>,
+    live: Mutex<Option<(f64, bool, Value)>>,
     pub(crate) names: Mutex<Option<(Vec<Option<SystemTime>>, Arc<HashMap<String, String>>)>>,
 }
 
@@ -97,27 +98,39 @@ impl Store {
     }
 
     /// The public world state, fetched at most once a minute. On failure the last good copy is kept.
-    fn live(&self) -> Value {
+    /// Live info, asked for at most once a minute. `de` reads DE's feed first, with warframestat.us as backup.
+    fn live(&self, de: bool) -> Value {
         let mut cache = self.live.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((at, data)) = cache.as_ref() {
-            if epoch() - at < 60.0 { return json!({"fetched": at, "data": data}); }
+        if let Some((at, was, out)) = cache.as_ref() {
+            if *was == de && epoch() - at < 60.0 { return out.clone(); }
         }
-        let got = self.get_within(LIVE, 20).and_then(|b| Ok(serde_json::from_slice::<Value>(&b)?));
-        match got {
-            Ok(data) if data.is_object() => {
-                let at = epoch();
-                let out = json!({"fetched": at, "data": data});
-                *cache = Some((at, data));
-                out
-            }
-            other => {
-                let why = other.err().map(|e| e.to_string()).unwrap_or_else(|| "unexpected reply".into());
-                match cache.as_ref() {
-                    Some((at, data)) => json!({"fetched": at, "data": data, "error": why}),
-                    None => json!({"fetched": null, "data": null, "error": why}),
-                }
+        let fetch = |url: &str| self.get_within(url, 20).and_then(|b| Ok(serde_json::from_slice::<Value>(&b)?));
+        let mut problems = Vec::new();
+        let mut got = None;
+        if de {
+            match fetch(world::FEED).map(|raw| world::read(&raw, (epoch() * 1000.0) as i64)) {
+                Ok(Some(data)) => got = Some(("Digital Extremes", data)),
+                Ok(None) => problems.push("Digital Extremes: unexpected reply".to_string()),
+                Err(e) => problems.push(format!("Digital Extremes: {e}")),
             }
         }
+        if got.is_none() {
+            match fetch(LIVE) {
+                Ok(data) if data.is_object() => got = Some(("warframestat.us", data)),
+                Ok(_) => problems.push("warframestat.us: unexpected reply".to_string()),
+                Err(e) => problems.push(format!("warframestat.us: {e}")),
+            }
+        }
+        let why = problems.join("; ");
+        let out = match got {
+            Some((source, data)) => json!({"fetched": epoch(), "source": source, "data": data, "note": why}),
+            None => {
+                let old = cache.as_ref().map(|c| c.2.clone()).unwrap_or(Value::Null);
+                json!({"fetched": old["fetched"], "source": old["source"], "data": old["data"], "error": why})
+            }
+        };
+        *cache = Some((epoch(), de, out.clone()));
+        out
     }
 
     fn version(&self) -> Value {
@@ -235,7 +248,7 @@ impl Store {
             "/api/codex" => match get("cat") { Some(c) => codex::listing(self, c), None => Ok(codex::index(self)) },
             "/api/entry" => codex::entry(self, get("file").unwrap_or(""), get("name").unwrap_or("")),
             "/api/builds" => Ok(self.builds()),
-            "/api/live" => Ok(self.live()),
+            "/api/live" => Ok(self.live(get("de") != Some("0"))),
             "/api/about" => Ok(json!({"app": env!("CARGO_PKG_VERSION"), "data": self.version()["version"], "checked": self.version()["checked"]})),
             _ => Err("not found".into()),
         };
