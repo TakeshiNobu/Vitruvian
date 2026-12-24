@@ -1,0 +1,262 @@
+//! Vitruvian core, a local Warframe companion. Never reads, launches or modifies the game.
+pub mod codex;
+
+use base64::Engine;
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha512};
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+const SOURCE: &str = "https://registry.npmjs.org/@wfcd/items/latest"; // community game database
+const FILES: [&str; 11] = ["Warframes", "Primary", "Secondary", "Melee", "Arch-Gun", "Arch-Melee", "SentinelWeapons", "Sentinels", "Pets", "Mods", "Arcanes"];
+const LIVE: &str = "https://api.warframestat.us/pc?language=en";
+const DROP: [&str; 2] = ["patchlogs", "description_long"]; // never stored
+const SLIM: [&str; 3] = ["drops", "components", "introduced"]; // not needed by the arsenal screens
+
+macro_rules! asset { ($p:literal, $t:literal) => { ($p, $t, include_bytes!(concat!("../static/", $p)) as &[u8]) }; }
+
+include!("assets.rs");
+
+pub fn now(fmt: &str) -> String { chrono::Local::now().format(fmt).to_string() }
+fn epoch() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0) }
+
+pub struct Reply { pub code: u16, pub kind: &'static str, pub body: Vec<u8> }
+fn reply(code: u16, v: &Value) -> Reply { Reply { code, kind: "application/json", body: v.to_string().into_bytes() } }
+
+pub struct Store {
+    pub root: PathBuf,
+    updating: Mutex<()>,
+    writing: Mutex<()>,
+    live: Mutex<Option<(f64, Value)>>,
+    pub(crate) names: Mutex<Option<(Vec<Option<SystemTime>>, Arc<HashMap<String, String>>)>>,
+}
+
+impl Store {
+    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), names: Mutex::new(None), live: Mutex::new(None) } }
+    fn data(&self, n: &str) -> PathBuf { self.root.join("data").join(format!("{n}.json")) }
+    pub fn has(&self, n: &str) -> bool { self.data(n).is_file() }
+    pub fn modified(&self, n: &str) -> Option<SystemTime> { std::fs::metadata(self.data(n)).and_then(|m| m.modified()).ok() }
+    /// Read a data file. Nothing is kept in memory afterwards, to stay light while the game runs.
+    pub fn load(&self, n: &str) -> Value {
+        std::fs::read(self.data(n)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
+    }
+    fn write(&self, path: &std::path::Path, bytes: &[u8]) -> Res<()> {
+        let _guard = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, bytes)?;
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    }
+    pub fn save(&self, n: &str, v: &Value) -> Res<()> { self.write(&self.data(n), v.to_string().as_bytes()) }
+    pub fn extras(&self) -> Value {
+        let file = std::fs::read(self.root.join("extras.json")).ok();
+        serde_json::from_slice(file.as_deref().unwrap_or(include_bytes!("../extras.json"))).unwrap_or(Value::Null)
+    }
+
+    pub fn get(&self, url: &str) -> Res<Vec<u8>> { self.get_within(url, 180) }
+
+    fn get_within(&self, url: &str, seconds: u64) -> Res<Vec<u8>> {
+        use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+        let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
+        let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(Duration::from_secs(seconds))).build().into();
+        let mut res = agent.get(url).header("User-Agent", "vitruvian").call()?;
+        Ok(res.body_mut().with_config().limit(500_000_000).read_to_vec()?)
+    }
+
+    /// Download an npm tarball, check it, and parse only the named files. Nothing is unpacked to disk.
+    pub fn tarball(&self, meta: &Value, wanted: &[&str]) -> Res<Vec<Value>> {
+        let dist = &meta["dist"];
+        let blob = self.get(codex::text(dist, "tarball"))?;
+        let digest = codex::text(dist, "integrity").strip_prefix("sha512-").ok_or("unsupported checksum")?;
+        if base64::engine::general_purpose::STANDARD.encode(Sha512::digest(&blob)) != digest {
+            return Err("download failed its integrity check".into());
+        }
+        let mut found: Vec<Option<Value>> = wanted.iter().map(|_| None).collect();
+        let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(&blob[..]));
+        for item in tar.entries()? {
+            let mut item = item?;
+            let path = item.path()?.to_string_lossy().into_owned();
+            if let Some(i) = wanted.iter().position(|w| *w == path) {
+                let mut bytes = Vec::new();
+                item.read_to_end(&mut bytes)?;
+                let mut v: Value = serde_json::from_slice(&bytes)?;
+                if let Some(rows) = v.as_array_mut() {
+                    for row in rows { if let Some(o) = row.as_object_mut() { for k in DROP { o.shift_remove(k); } } }
+                }
+                found[i] = Some(v);
+            }
+        }
+        found.into_iter().collect::<Option<Vec<_>>>().ok_or_else(|| "download is missing a file".into())
+    }
+
+    /// The public world state, fetched at most once a minute. On failure the last good copy is kept.
+    fn live(&self) -> Value {
+        let mut cache = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, data)) = cache.as_ref() {
+            if epoch() - at < 60.0 { return json!({"fetched": at, "data": data}); }
+        }
+        let got = self.get_within(LIVE, 20).and_then(|b| Ok(serde_json::from_slice::<Value>(&b)?));
+        match got {
+            Ok(data) if data.is_object() => {
+                let at = epoch();
+                let out = json!({"fetched": at, "data": data});
+                *cache = Some((at, data));
+                out
+            }
+            other => {
+                let why = other.err().map(|e| e.to_string()).unwrap_or_else(|| "unexpected reply".into());
+                match cache.as_ref() {
+                    Some((at, data)) => json!({"fetched": at, "data": data, "error": why}),
+                    None => json!({"fetched": null, "data": null, "error": why}),
+                }
+            }
+        }
+    }
+
+    fn version(&self) -> Value {
+        let v = self.load("version");
+        if v.is_object() { v } else { json!({"version": null, "checked": 0}) }
+    }
+
+    pub fn update(&self, force: bool) -> Res<Value> {
+        let _guard = self.updating.lock().unwrap_or_else(|e| e.into_inner());
+        let meta: Value = serde_json::from_slice(&self.get(SOURCE)?)?;
+        let v = codex::text(&meta, "version").to_string();
+        let state = self.version();
+        let files: Vec<&str> = FILES.iter().chain(codex::EXTRA_FILES.iter()).copied().collect();
+        let tracked = state["codex"].as_bool().unwrap_or(false);
+        let have = tracked && files.iter().all(|n| self.has(n));
+        let changed = state["version"].as_str() != Some(v.as_str());
+        let mut updated = false;
+        if changed || !have || force {
+            let paths: Vec<String> = files.iter().map(|n| format!("package/data/json/{n}.json")).collect();
+            let new = self.tarball(&meta, &paths.iter().map(String::as_str).collect::<Vec<_>>())?;
+            if tracked { // compare before replacing, so the codex can highlight changes
+                let before = self.load("Components");
+                let after = &new[files.iter().position(|n| *n == "Components").unwrap()];
+                for (n, items) in files.iter().zip(&new) { codex::diff(self, n, &self.load(n), items, &before, after)?; }
+            }
+            for (n, items) in files.iter().zip(&new) { self.save(n, items)?; }
+            updated = changed;
+        }
+        let mut versions: Map<String, Value> = state["sources"].as_object().cloned().unwrap_or_default();
+        let problems = codex::side_sources(self, &mut versions, force);
+        self.save("version", &json!({"version": v, "checked": epoch(), "codex": true, "sources": versions}))?;
+        Ok(json!({"updated": updated, "version": v, "problems": problems}))
+    }
+
+    /// Daily update check, run in the background at start-up.
+    pub fn auto(&self) {
+        let v = self.version();
+        if epoch() - v["checked"].as_f64().unwrap_or(0.0) > 86400.0 || !v["codex"].as_bool().unwrap_or(false) {
+            if let Err(e) = self.update(false) { eprintln!("Update check skipped: {e}"); }
+        }
+    }
+
+    fn builds(&self) -> Value {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(self.root.join("builds")).into_iter().flatten()
+            .filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+        paths.sort();
+        Value::Array(paths.iter().filter_map(|p| serde_json::from_slice(&std::fs::read(p).ok()?).ok()).collect())
+    }
+
+    fn post(&self, path: &str, body: &[u8]) -> Res<Value> {
+        if body.len() > 1_000_000 { return Err("too large".into()); }
+        let mut body: Value = if body.is_empty() { json!({}) } else { serde_json::from_slice(body)? };
+        let builds = self.root.join("builds");
+        match path {
+            "/api/update" => self.update(body["force"].as_bool().unwrap_or(false)),
+            "/api/seen" => codex::seen(self, &body),
+            "/api/save" => {
+                let name = slug(codex::text(&body, "name"))?;
+                let file = builds.join(format!("{name}.json"));
+                if file.exists() { // keep the previous copy so a save can be undone
+                    let old = builds.join("history");
+                    std::fs::create_dir_all(&old)?;
+                    std::fs::copy(&file, old.join(format!("{name} {}.json", now("%Y%m%d-%H%M%S"))))?;
+                }
+                body.as_object_mut().ok_or("bad build")?.insert("name".into(), name.clone().into());
+                self.write(&file, serde_json::to_string_pretty(&body)?.as_bytes())?;
+                Ok(json!({"ok": true, "name": name}))
+            }
+            "/api/delete" => {
+                let name = slug(codex::text(&body, "name"))?;
+                let (file, trash) = (builds.join(format!("{name}.json")), builds.join("history"));
+                std::fs::create_dir_all(&trash)?;
+                if file.exists() { std::fs::rename(&file, trash.join(format!("{name} deleted {}.json", epoch() as u64)))?; }
+                Ok(json!({"ok": true}))
+            }
+            _ => Err("not found".into()),
+        }
+    }
+
+    /// Answer one request from the app's own window.
+    pub fn handle(&self, method: &str, path: &str, query: &str, planner: bool, body: &[u8]) -> Reply {
+        if method == "POST" {
+            if !planner { return reply(403, &json!({"error": "forbidden"})); }
+            return match self.post(path, body) { Ok(v) => reply(200, &v), Err(e) => reply(400, &json!({"error": e.to_string()})) };
+        }
+        let page = if path == "/" { "index.html" } else { &path[1..] };
+        if let Some((_, kind, bytes)) = ASSETS.iter().find(|a| a.0 == page) {
+            return Reply { code: 200, kind, body: bytes.to_vec() };
+        }
+        let q = params(query);
+        let get = |k: &str| q.get(k).map(String::as_str);
+        let found = match path {
+            "/api/data" => {
+                let mut out = Map::new();
+                for n in FILES {
+                    let mut rows = self.load(n);
+                    if !rows.is_array() { rows = json!([]); }
+                    for row in rows.as_array_mut().into_iter().flatten() {
+                        if let Some(o) = row.as_object_mut() { for k in SLIM { o.shift_remove(k); } }
+                    }
+                    out.insert(n.into(), rows);
+                }
+                let bound: std::collections::HashSet<String> = out["Warframes"].as_array().into_iter().flatten()
+                    .flat_map(|w| w["exalted"].as_array().into_iter().flatten()).filter_map(|x| x.as_str().map(String::from)).collect();
+                let mut misc = self.load("Misc");
+                let exalted: Vec<Value> = misc.as_array_mut().map(std::mem::take).unwrap_or_default().into_iter()
+                    .filter(|x| bound.contains(codex::text(x, "uniqueName")))
+                    .map(|mut x| { if let Some(o) = x.as_object_mut() { for k in SLIM { o.shift_remove(k); } } x }).collect();
+                out.insert("Exalted".into(), Value::Array(exalted));
+                out.insert("version".into(), self.version()["version"].clone());
+                Ok(Value::Object(out))
+            }
+            "/api/codex" => match get("cat") { Some(c) => codex::listing(self, c), None => Ok(codex::index(self)) },
+            "/api/entry" => codex::entry(self, get("file").unwrap_or(""), get("name").unwrap_or("")),
+            "/api/builds" => Ok(self.builds()),
+            "/api/live" => Ok(self.live()),
+            "/api/about" => Ok(json!({"app": env!("CARGO_PKG_VERSION"), "data": self.version()["version"], "checked": self.version()["checked"]})),
+            _ => Err("not found".into()),
+        };
+        match found { Ok(v) => reply(200, &v), Err(e) => reply(404, &json!({"error": e.to_string()})) }
+    }
+}
+
+fn slug(name: &str) -> Res<String> {
+    let kept: String = name.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | ' ' | '-')).collect();
+    let s: String = kept.trim().chars().take(60).collect();
+    if s.is_empty() { return Err("build needs a name with letters or numbers".into()); }
+    Ok(s)
+}
+
+fn params(query: &str) -> HashMap<String, String> {
+    let decode = |s: &str| {
+        let b = s.as_bytes();
+        let (mut out, mut i) = (Vec::new(), 0);
+        while i < b.len() {
+            let hex = (b[i] == b'%').then(|| b.get(i + 1..i + 3)).flatten()
+                .and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+            match hex { Some(c) => { out.push(c); i += 3; } None => { out.push(if b[i] == b'+' { b' ' } else { b[i] }); i += 1; } }
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    };
+    query.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (decode(k), decode(v))).collect()
+}

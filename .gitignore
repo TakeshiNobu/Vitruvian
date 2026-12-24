@@ -1,0 +1,6 @@
+target/
+builds/
+data/
+webview-cache/
+*.zip
+*.exe

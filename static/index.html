@@ -1,0 +1,112 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vitruvian - A Warframe Companion</title>
+<style>
+:root{--gold:#e0c27a;--line:#3b4a63;--panel:rgba(18,25,38,.88);--t:#e8edf5;--d:#8f9bb0;--hi:#5fd3e8}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;color:var(--t);font:14px "Segoe UI",system-ui,sans-serif;background:radial-gradient(ellipse at 70% 20%,#2c3d5c,#0c111b 60%,#06080d) fixed}
+input,select,button,textarea{font:inherit;color:var(--t);background:var(--panel);border:1px solid var(--line);padding:6px 10px}
+button{cursor:pointer}button:hover,button.on{border-color:var(--gold);color:var(--gold)}
+h1,h2,h3{text-transform:uppercase;letter-spacing:2px;color:var(--gold);font-weight:600;margin:8px 0}h1{font-size:24px}h2{font-size:18px}h3{font-size:13px}
+.dim{color:var(--d)}.bad{color:#ff7b7b}.good{color:#7fdc9a;font-size:11px}small{display:block;font-size:12px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 20px}.grow{flex:1}
+table{width:100%;border-collapse:collapse}td{padding:4px 6px;border-bottom:1px solid var(--line)}td+td{text-align:right;color:var(--gold)}td.big{font-size:21px}td .bad{font-size:11px}
+#arsenal .wrap{display:grid;grid-template-columns:360px 1fr 340px;gap:20px;padding:0 20px 20px}
+#tabs{display:flex;margin:8px 0}#tabs button{flex:1}
+.card{position:relative;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);padding:14px 16px;margin-bottom:8px;min-height:92px}
+.card b{display:block;font-size:19px;text-transform:uppercase}.card small{color:var(--d)}
+.card.on,.card:hover,.card:focus-within{border-color:var(--gold);z-index:2}.card.on b{color:var(--gold)}
+.menu{display:none;position:absolute;left:100%;top:8px;padding-left:10px;flex-direction:column;gap:4px;width:160px}
+.menu button{text-align:left;font-weight:700;background:#dfe5ee;color:#142033}.menu button:hover{background:var(--gold);color:#142033}
+.card:hover .menu,.card:focus-within .menu,.card.on .menu{display:flex}
+#preview{grid-column:3;background:var(--panel);padding:14px;align-self:start;border-top:2px solid var(--gold)}
+dialog{width:min(1000px,94vw);height:85vh;background:#0f1622;color:var(--t);border:1px solid var(--gold);padding:0}dialog::backdrop{background:rgba(0,0,0,.7)}
+#swapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));grid-auto-rows:min-content;gap:8px;padding:0 20px 20px}
+.tile{text-align:left;min-height:66px}.tile small{color:var(--d)}
+.up{display:grid;grid-template-columns:300px 1fr 190px;gap:16px;padding:0 20px}
+.panel{background:var(--panel);padding:12px;border-top:2px solid var(--gold);min-width:0}
+#stats{max-height:calc(100vh - 80px);overflow:auto;grid-row:span 2}
+.track{height:6px;background:#263248}#capbar{height:100%;background:var(--gold)}.bad #capbar{background:#ff7b7b}
+#slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#arcanes{display:flex;flex-direction:column;gap:10px;justify-content:center}
+.slot,.mod{--r:#556683;background:linear-gradient(#1a2538,#0f1623);border:1px solid var(--line);border-bottom:4px solid var(--r);text-align:center;padding:8px;overflow:hidden}
+.slot{min-height:132px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;border-style:dashed}.slot.full{border-style:solid;border-bottom-width:4px}
+.slot.sel{border-color:var(--hi);box-shadow:0 0 12px rgba(95,211,232,.5)}.slot small{color:var(--d)}.stats{font-size:11px!important}
+.Common{--r:#b07a55}.Uncommon{--r:#c4cbd6}.Rare{--r:#e0c27a}.Legendary{--r:#f2f6ff}
+.ctl{display:flex;gap:6px;align-items:center;margin-top:auto}.ctl button,.pol{padding:0 8px;font-size:12px}
+#collection{grid-column:2/4;background:var(--panel);padding:10px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));grid-auto-rows:118px;gap:8px;height:262px;overflow:auto}
+.mod b{display:block;font-size:13px}.mod small{font-size:11px;white-space:pre-line}
+#attack{max-width:100%}.num{width:64px}textarea{width:100%;min-height:54px}label{display:block;margin:6px 0}
+@media(max-width:1000px){#arsenal .wrap,.up{grid-template-columns:1fr}#preview,#collection{grid-column:auto}#stats{max-height:none}#slots{grid-template-columns:repeat(2,1fr)}#slots>*{grid-area:auto!important}.menu{position:static;width:auto;padding:8px 0 0;flex-direction:row}}
+.mimg{width:100%;height:96px;object-fit:contain}.art{position:absolute;right:8px;top:6px;height:80px;max-width:120px;object-fit:contain;pointer-events:none}
+.hero{width:100%;max-height:200px;object-fit:contain}.thumb{display:block;width:100%;height:80px;object-fit:contain}
+#list{grid-auto-rows:minmax(150px,auto);height:320px}
+#act{height:auto;min-height:420px}#actbody{padding:20px}button:disabled{opacity:.4;cursor:default}
+.tiles{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}.big-tile{width:220px;height:200px}.big-tile b{display:block;font-size:20px;margin-bottom:10px}
+.polgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.polslot{min-height:90px}.polslot.sel{border-color:var(--hi);box-shadow:0 0 12px rgba(95,211,232,.5)}.polslot b{display:block;color:var(--gold)}
+#formas{display:flex;align-items:center;gap:8px;color:var(--gold);margin:6px 0}#formas .icon{width:34px;height:34px}
+.icon{display:inline-block;width:80px;height:80px}.icon img,.icon svg{width:100%;height:100%;object-fit:contain}
+.big-tile{height:230px}
+#stage{display:flex;align-items:center;justify-content:center;min-height:420px;pointer-events:none}
+.model{max-width:80%;max-height:65vh;width:420px;object-fit:contain;filter:drop-shadow(0 0 30px rgba(224,194,122,.35));animation:float 6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-12px)}}
+.chip{display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border:1px solid var(--line);background:var(--panel)}
+.shards{display:flex;justify-content:space-between;margin:8px 0 12px}
+.oct{width:56px;height:56px;padding:3px;border:0;background:var(--line);clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}.oct:hover{background:var(--gold)}
+.gem{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#0f1623;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+.big-tile .gem{width:96px;height:96px;margin:0 auto 10px}.gem img{width:86%;height:86%;object-fit:contain}
+.gem.lit{background:radial-gradient(circle,var(--c),#0f1623 75%);animation:flame 1.7s ease-in-out infinite}.gem.tau{animation-duration:1s}
+@keyframes flame{0%,100%{filter:brightness(.9)}35%{filter:brightness(1.35)}55%{filter:brightness(1.05)}75%{filter:brightness(1.5)}}
+@media(prefers-reduced-motion:reduce){.model,.gem.lit{animation:none}}
+.opts{display:flex;flex-direction:column;gap:8px;max-width:520px;margin:auto}.opts button{text-align:left;padding:12px}
+@media(max-width:1000px){#stage{display:none}#preview{grid-column:auto!important}}
+.st{display:inline-block;width:15px;height:15px;vertical-align:-2px}.st svg{width:100%;height:100%}.tname{margin-left:5px}
+.up.noside{grid-template-columns:300px 1fr}.up.noside #collection{grid-column:2}
+.codexbtn{font-size:18px;letter-spacing:4px;padding:8px 40px}
+.slot.over{border-color:var(--hi);background:#1d3550}.slot *{-webkit-user-drag:none}
+#configs{display:flex;flex-wrap:wrap;gap:2px;max-width:60%;justify-content:center}
+#cxbody{padding:0 20px 30px;max-width:1400px;margin:auto}.cxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.cxcard{position:relative;text-align:center}.cxcard b,.cxcard small{display:block}.corner{position:absolute;top:4px;right:6px}
+.newtag{color:var(--hi);font-weight:700}.cxhead{display:flex;gap:20px;align-items:center}.cxart{width:180px;height:180px;object-fit:contain}
+section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align:left;color:var(--t);vertical-align:top}table.cxt th{color:var(--gold);border-bottom:1px solid var(--gold);padding:4px 6px}
+.abil{display:flex;gap:12px;margin:8px 0}.abimg{width:56px;height:56px;object-fit:contain;flex:none}.abil p{margin:2px 0}.patch{margin-bottom:14px}.patch p{margin:2px 0 2px 12px}a{color:var(--hi)}
+.fresh{background:rgba(95,211,232,.18)!important;box-shadow:0 0 0 2px var(--hi);transition:background .4s,box-shadow .4s}
+</style><link rel="stylesheet" href="/theme.css">
+<div id="arsenal">
+  <div class="bar"><h1>Arsenal</h1><span class="grow"></span><button id="codexbtn" class="codexbtn">CODEX</button><span class="grow"></span><span class="barpad"></span></div>
+  <div class="bar"><input id="lname" placeholder="Loadout name"><button id="save">Save loadout</button><select id="builds"></select><button id="rename">Rename</button><button id="del">Delete</button><button id="export">Export</button><button id="importb">Import</button><input type="file" id="import" accept=".json" hidden></div>
+  <div class="wrap"><div><div id="tabs"></div><div id="cards"></div></div><div id="stage"></div><div id="preview"></div></div>
+</div>
+<div id="upgrade" hidden>
+  <div class="bar"><h1 id="title"></h1><span class="grow"></span><span id="configs"></span><span class="grow"></span><button id="pin">Pin to compare</button><button id="clear">Remove all</button><button id="save2">Save</button><button id="back">Back</button></div>
+  <div class="up">
+    <div id="stats" class="panel"><div id="abilities" hidden></div><div id="cap"><h3>Capacity <span id="captext"></span></h3><div class="track"><div id="capbar"></div></div></div>
+      <div id="formas"></div><div id="valence" hidden></div>
+      <label id="attackrow">Attack <select id="attack"></select></label>
+      <label><input type="checkbox" id="cond"> Conditional bonuses at max</label>
+      <label>Statuses on target <input type="number" class="num" id="statuses" value="0" min="0" max="10"></label>
+      <label>Combo <input type="number" class="num" id="combo" value="1" min="1" max="12"></label>
+      <div id="focus"></div><div id="out"></div>
+      <h3>Manual bonuses</h3><textarea id="custom" placeholder="Rivens, shards, perks&#10;+90% Critical Chance"></textarea>
+      <h3>Notes</h3><textarea id="notes"></textarea></div>
+    <div id="slots"></div><div id="arcanes"></div>
+    <div id="collection"><div class="bar" style="padding:0 0 8px"><h3 id="picktitle"></h3><span class="grow"></span><input id="search" placeholder="Search..."><select id="type" aria-label="Mod type"><option value="">Type: selected slot</option><option value="Mod">Mods</option><option value="Aura">Aura mods</option><option value="Exilus">Exilus mods</option><option value="Stance">Stance mods</option></select><select id="rarity" aria-label="Rarity"><option value="">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Legendary</option></select><select id="polf"></select><select id="sort"><option value="name">Sort: name</option><option value="drain">Sort: drain</option><option value="rank">Sort: rank</option><option value="prime">Show: Prime only</option></select><label><input type="checkbox" id="all"> Show all</label></div><div id="list"></div><div class="bar" style="justify-content:flex-end;padding:8px 0 0"><button id="actions">ACTIONS</button></div></div>
+  </div>
+</div>
+<div id="codex" hidden>
+  <div class="bar"><button id="cxback">Back</button><h1 id="cxtitle">Codex</h1><span class="grow"></span><input id="cxsearch" placeholder="Search..."><select id="cxsort"><option value="name">Sort: name</option><option value="mr">Sort: mastery rank</option><option value="type">Sort: type</option><option value="new">Show: new only</option></select><button id="cxclose">Arsenal</button></div>
+  <div id="cxbody"></div>
+</div>
+<div id="live" hidden><div class="bar"><h1>Live</h1><span class="grow"></span><span id="livestamp" class="dim"></span><button id="liverefresh">Refresh now</button></div><div id="livebody" class="pagebody"></div></div>
+<div id="chart" hidden><div class="bar"><h1>Star chart</h1><span class="grow"></span><input id="chartq" placeholder="Find a resource or planet..."></div><div class="pagebody"><div id="chartmap"></div><div id="chartside" class="panel"></div></div></div>
+<div id="about" hidden><div class="bar"><h1>About</h1></div><div class="pagebody"><div class="panel aboutbox">
+  <h2>Vitruvian</h2><p>A Warframe Companion</p><p>Directed by TakeshiNobu - Made by Claude</p><p id="appver"></p><p id="ver" class="dim"></p><p id="checked" class="dim"></p><button id="update">Update game data</button>
+  <label><input type="checkbox" id="tickeron"> Show the live ticker along the bottom</label>
+  <label>Ticker direction <select id="tickdir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></label>
+  <h3>What it touches</h3><p class="dim">Only its own folder, plus downloads of community game data and live info from warframestat.us. It never reads, launches or changes Warframe.</p><p class="dim">An unofficial fan project, not affiliated with Digital Extremes.</p></div></div></div>
+<button id="burger" aria-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button><nav id="navmenu" hidden></nav>
+<div id="ticker" hidden aria-label="Live ticker"><div id="tickrun"></div></div>
+<div id="pop" hidden></div>
+<dialog id="act"><div class="bar"><h2 id="acttitle"></h2><span class="grow"></span><span id="actnote" class="dim"></span></div><div id="actbody"></div><div class="bar" id="actbtns" style="justify-content:flex-end"></div></dialog>
+<dialog id="swap"><div class="bar" style="position:sticky;top:0;background:#0f1622"><h2 id="swaptitle"></h2><span class="grow"></span><span id="swapcount" class="dim"></span><input id="swapq" placeholder="Search..."><button id="swapx">Close</button></div><div id="swapgrid"></div></dialog>
+<div id="status" role="status" style="position:fixed;bottom:8px;right:16px;color:var(--gold)"></div>
+<script src="/app.js"></script><script src="/codex.js"></script><script src="/pages.js"></script>

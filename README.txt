@@ -1,0 +1,25 @@
+VITRUVIAN - A Warframe Companion
+
+RUN IT
+  Double-click vitruvian.exe. No Python, no browser, no console window.
+  Keep the whole folder together: the .exe needs WebView2Loader.dll beside it,
+  and it reads and writes the data folder next to it.
+  Windows may warn "Windows protected your PC" because the file is not code-signed.
+  Choose "More info" then "Run anyway".
+  It uses Microsoft's WebView2, which is part of Windows 11 and up-to-date Windows 10.
+
+BRING YOUR OLD BUILDS OVER
+  Copy the "builds" folder from your old ArsenalPlanner folder into this folder.
+
+WHAT IT TOUCHES
+  Only its own folder, plus downloads of community game data (once a day at start)
+  and live world info from api.warframestat.us.
+  It never reads, launches or changes Warframe.
+
+WHILE GAMING
+  While the window can be seen, the ticker keeps scrolling and live info is
+  refreshed every couple of minutes. Minimise it to stop that. You can also turn
+  the ticker off on the About page.
+
+SOURCE CODE
+  The source folder holds the Rust project. You do not need it to run the app.

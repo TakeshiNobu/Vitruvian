@@ -1,0 +1,12 @@
+{"Warframes|Brysko": {
+ "checked": "2026-12-24", "url": "https://wiki.warframe.com/w/Brysko",
+ "notes": ["Main blueprint: awarded for completing the Tau quest.",
+   "Takkatamma (Lastbloom Lounge) also sells the component blueprints for 20,000 Standing (Fornax Alliance rank 2); main blueprint 50,000 Standing (rank 4).",
+   "Main frame craft: 25,000 credits, the three components and 10 Chimeric Distillate. 3 days, or 50 Platinum to rush."],
+ "parts": [
+  {"name": "Neuroptics", "where": "Lastbloom Lounge bounties", "chance": "about 13-14%", "stages": "about 7",
+   "craft": "15,000 credits, 1,010 Sentient Vitalizer, 150 Lastbloom Signet, 50 Universal Amniotika, 250 Hive-Drowned Core (12 h)"},
+  {"name": "Chassis", "where": "Elder Rustgarden bounties", "chance": "about 13-14%", "stages": "about 7",
+   "craft": "15,000 credits, 80 Hydraulystic Fluid, 40 Lastbloom Signet, 150 Hive-Drowned Core, 80 Distilled Lashali (12 h)"},
+  {"name": "Systems", "where": "Manifold 90-BF bounties", "chance": "about 13-14%", "stages": "about 7",
+   "craft": "15,000 credits, 300 Sentient Vitalizer, 120 Universal Amniotika, 200 Hive-Drowned Core, 80 Distilled Lashali (12 h)"}]}}

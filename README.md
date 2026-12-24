@@ -1,0 +1,22 @@
+# Vitruvian - A Warframe Companion
+
+A local Windows app for Warframe: arsenal builds, codex, live world info and a star chart.
+
+It never reads, launches or modifies the game.
+
+Directed by TakeshiNobu - Made by Claude
+
+## Build
+
+Written in Rust, using WebView2.
+
+    cargo build --release
+
+Game data is not stored in this repository. See README.txt for how the app is run.
+
+## Credits and notices
+
+An unofficial fan project, not affiliated with or endorsed by Digital Extremes.
+Warframe is a trademark of Digital Extremes Ltd.
+
+Bundled fonts are under the SIL Open Font License; see static/fonts.

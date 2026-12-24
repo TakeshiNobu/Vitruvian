@@ -1,0 +1,712 @@
+const $=id=>document.getElementById(id), H={'X-Planner':'1','Content-Type':'application/json'};
+const CATS=['Warframes','Primary','Secondary','Melee','Arch-Gun','Arch-Melee','SentinelWeapons','Sentinels','Pets'];
+const POL=['','madurai','vazarin','naramon','zenurik','unairu','penjaga','umbra','universal'];
+const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+let D, MODS=[], ARC=[], B, sel=0, saved=[];
+const clean=s=>s.replace(/<[^>]*>/g,'').replace(/\|[A-Z0-9_]+\|/g,'X').replace(/\\n/g,'\n').trim();
+const family=n=>n.replace(/^(Primed|Amalgam|Galvanized|Flawed|Umbral|Archon|Sacrificial) /,'');
+const isWep=()=>!['Warframes','Sentinels','Pets'].includes(B.cat);
+const item=()=>D[B.cat].find(x=>x.name===B.item);
+
+// frame-bound weapons: which mod class each uses (names without Prime / Umbra)
+const EXALTED={'Neutralizer':['Primary','Sniper'],'Artemis Bow':['Primary','Bow'],
+  'Noctua':['Secondary'],'Balefire Charger':['Secondary'],'Glory':['Secondary'],'Regulators':['Secondary'],'Dex Pixia':['Secondary'],'Corecracker':['Secondary'],
+  'Desert Wind':['Melee'],'Exalted Blade':['Melee'],'Shadow Claws':['Melee'],'Diwata':['Melee'],'Valkyr Talons':['Melee'],'Iron Staff':['Melee'],'Garuda Talons':['Melee'],
+  'Shadow Clones':['Melee'],'Landslide Fists':['Melee'],'Shattered Lash':['Melee'],'Whipclaw':['Melee'],'Ironbride':['Melee'],'Arquebex':['Arch-Gun']};
+const PSEUDO=['Shadow Clones','Landslide Fists','Shattered Lash','Whipclaw'];
+const plain=n=>n.replace(/ (Prime|Umbra)\b/,'');
+const exItem=(cat,name)=>D?.[cat]?.find(x=>x.name===name&&x.bound);
+function slotKinds(cat,name){
+  const x=cat!=='Pets'&&exItem(cat,name), kinds=baseKinds(cat);
+  if(!x)return kinds;
+  return kinds.filter(k=>!((k==='Stance'||k==='Exilus')&&PSEUDO.includes(plain(name))));
+}
+function baseKinds(cat){
+  const eight=Array(8).fill('Mod');
+  if(cat==='Warframes')return ['Aura','Exilus',...eight,'Arcane','Arcane'];
+  if(cat==='Sentinels'||cat==='Pets')return Array(10).fill('Mod');
+  if(cat==='SentinelWeapons'||cat==='Arch-Melee')return eight;
+  if(cat==='Melee')return ['Stance','Exilus',...eight,'Arcane'];
+  return ['Exilus',...eight,'Arcane'];
+}
+// loadouts saved with an older slot layout keep their mods, kind by kind
+function normalize(b){
+  const pool={}; for(const s of b.slots)(pool[s.kind]=pool[s.kind]||[]).push(s);
+  return {...b,slots:slotKinds(b.cat,b.item).map(kind=>pool[kind]?.shift()||{kind,id:null,rank:0,pol:''})};
+}
+const isMelee=b=>/Melee/.test(b.cat)||(b.cat==='SentinelWeapons'&&!D[b.cat].find(x=>x.name===b.item)?.magazineSize);
+const VALENCE=['impact','heat','cold','electricity','toxin','magnetic','radiation'];
+const adversary=name=>/\b(Kuva|Tenet|Coda) /.test(name||'');
+const valenceText=v=>v?v.type[0].toUpperCase()+v.type.slice(1)+' +'+v.pct+'%':'not set';
+function fresh(cat,name){
+  const it=D[cat].find(x=>x.name===name), p=[...((it&&it.polarities)||[])];
+  return {cat,item:name,notes:'',custom:'',attack:0,slots:slotKinds(cat,name).map(kind=>({kind,id:null,rank:0,pol:kind==='Aura'?(it&&[].concat(it.aura||'')[0])||'':kind==='Stance'?(it&&it.stancePolarity)||'':kind==='Exilus'?(it&&it.exilusPolarity)||'':kind==='Mod'?p.shift()||'':''}))};
+}
+function prep(){
+  const bound=new Set(D.Warframes.flatMap(w=>w.exalted||[]));
+  for(const x of D.Pets)if(bound.has(x.uniqueName))x.bound=true;
+  for(const x of D.Exalted||[]){const [cat,type]=EXALTED[plain(x.name)]||[];if(cat)D[cat].push({...x,bound:true,type:type||x.type})}
+
+  // drop duplicate "flawed"/internal copies of the same mod
+  const rank=m=>/\/(Beginner|Intermediate)\//.test(m.uniqueName)?2:/\/Expert\//.test(m.uniqueName)?1:0, best={};
+  for(const m of D.Mods){ if(!m.levelStats||/Riven/.test(m.name)||/\/PvP|PvPMod/.test(m.uniqueName))continue;
+    const k=m.name+'|'+m.compatName; if(!best[k]||rank(m)<rank(best[k]))best[k]=m; }
+  MODS=Object.values(best).sort((a,b)=>a.name.localeCompare(b.name));
+  ARC=D.Arcanes.filter(a=>a.levelStats).sort((a,b)=>a.name.localeCompare(b.name));
+}
+function fits(m,kind){
+  const c=m.compatName||'', it=item()||{}, base=(B.item||'').replace(/ (Prime|Umbra|Prisma|Wraith|Vandal)$/,'').replace(/^(Prisma|Kuva|Tenet|MK1-) ?/,'');
+  if(kind==='Arcane'){const t=m.type||''; if(t==='Arcane')return true;
+    if(B.cat==='Warframes')return t==='Warframe Arcane';
+    if(B.cat==='Primary')return t==='Primary Arcane'||t===(it.type||'')+' Arcane';
+    return t.startsWith(B.cat==='Melee'?'Melee':'Secondary');}
+  if(kind==='Aura')return c==='AURA';
+  if(kind==='Stance')return m.type==='Stance Mod';
+  if(c==='AURA'||m.type==='Stance Mod')return false;
+  if(kind==='Exilus'&&!(m.isExilus||m.isUtility))return false;
+  if(c===B.item||c===base)return true;
+  if(B.cat==='Warframes')return c==='WARFRAME';
+  if(B.cat==='Primary'){const t=it.type;
+    return c==='PRIMARY'||(t==='Shotgun'?c==='Shotgun':c==='Rifle'||c===t||(c==='Assault Rifle'&&t==='Rifle'));}
+  if(B.cat==='Secondary')return c==='Pistol';
+  if(B.cat==='Melee')return c==='Melee';
+  if(B.cat==='Arch-Gun')return c==='Archgun';
+  if(B.cat==='Arch-Melee')return c==='Archmelee';
+  if(B.cat==='SentinelWeapons')return ['Rifle','Shotgun','Pistol','Melee'].includes(c);
+  return ['COMPANION','ROBOTIC','BEAST','Sentinel','Kavat','Hound','Moa','Helminth Charger'].includes(c);
+}
+const find=id=>id&&(MODS.find(m=>m.uniqueName===id)||ARC.find(m=>m.uniqueName===id)||D.Mods.find(m=>m.uniqueName===id));
+const statsAt=(m,r)=>(m.levelStats?.[r]?.stats||[]).map(clean);
+
+function drain(s){
+  const m=find(s.id); if(!m||s.kind==='Arcane')return 0;
+  const d=Math.abs(m.baseDrain||0)+s.rank, match=s.pol&&(s.pol===m.polarity||(s.pol==='universal'&&m.polarity!=='umbra'));
+  if(s.kind==='Aura'||s.kind==='Stance') return -(match?d*2:s.pol?Math.round(d*0.75):d);
+  return match?Math.ceil(d/2):s.pol?Math.round(d*1.25):d;
+}
+
+// Turn stat text into totals. Anything not understood is listed, never guessed.
+function totals(build){
+  const t={}, skipped=[], add=(k,v)=>t[k]=(t[k]||0)+v;
+  const cond=$('cond').checked, combo=+$('combo').value||1, st=+$('statuses').value||0;
+  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient))$/;
+  const line=(text,src)=>{
+    for(let raw of text.split('\n')){
+      let l=raw.trim(); if(!l||/Arcane Revive/.test(l))continue;
+      let mult=1, m;
+      if(cond)l=l.replace(/ when Aiming/i,'');
+      if((m=l.match(/^x([\d.]+) Damage to (\w+)$/))){add('Damage to '+m[2],(m[1]-1)*100);continue}
+      if((m=l.match(/^([+-][\d.]+)% (Critical Chance|Status Chance) stacks with Combo Multiplier/))){add(m[2],m[1]*(combo-1));continue}
+      if((m=l.match(/^([+-][\d.]+)% (?:Melee |Direct )?Damage per Status Type/i))){add('Damage',m[1]*st*(/On Kill/.test(text)?(+(text.match(/up to (\d+)x/)||[,1])[1]):1));continue}
+      if(/:$/.test(l)){if(!cond){skipped.push(src+': '+text.replace(/\n/g,' '));return}continue}
+      m=l.match(/^([+-][\d.]+)%? (.+?)(?: for [\d.]+s\b.*|\. Stacks up to (\d+)x\.?| \(x2 for Bows\)|\.)?$/);
+      if(!m||!known.test(m[2])){skipped.push(src+': '+l);continue}
+      if(m[3])mult=cond?+m[3]:1;
+      let v=+m[1]*mult; if(/x2 for Bows/.test(l)&&D[build.cat].find(x=>x.name===build.item)?.type==='Bow')v*=2;
+      add(m[2]==='Melee Damage'?'Damage':m[2]==='Attack Speed'?'Fire Rate':m[2],v);
+    }
+  };
+  const elements=[], phys=[];
+  const notePhys=before=>{for(const p of ['Impact','Puncture','Slash'])if((t[p]||0)>(before[p]||0)&&!phys.includes(p))phys.push(p)};
+  for(const s of build.slots){const m=find(s.id); if(!m)continue;
+    for(const text of statsAt(m,s.rank)){
+      const before={...t}; line(text,m.name); notePhys(before);
+      for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);
+    }}
+  for(const c of build.custom.split('\n')){const before={...t};line(c,'Manual');notePhys(before);
+    for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);}
+  return {t,skipped,elements,phys};
+}
+const COMBO={'cold+heat':'blast','electricity+heat':'radiation','heat+toxin':'gas','cold+electricity':'magnetic','cold+toxin':'viral','electricity+toxin':'corrosive'};
+function attacks(it){return it.attacks?.length?it.attacks:[{name:'Normal',damage:it.damage||{},crit_chance:(it.criticalChance||0)*100,crit_mult:it.criticalMultiplier||1,status_chance:(it.procChance||0)*100,speed:it.fireRate||1}]}
+
+function results(build){
+  const it=D[build.cat].find(x=>x.name===build.item); if(!it)return null;
+  const {t,skipped,elements,phys}=totals(build), flat=applyShards(build,t,elements,skipped), p=k=>(t[k]||0)/100, r=[];
+  if(build.cat==='Warframes'&&L.focus==='Unairu')flat.Armor=(flat.Armor||0)+200;
+  if(build.cat==='Warframes'||build.cat==='Sentinels'||build.cat==='Pets'){
+    const wf=build.cat==='Warframes', up=(v,n)=>wf&&v?v+n:v||0, hp=up(it.health,100)*(1+p('Health')), sh=up(it.shield,100)*(1+p('Shield Capacity')), ar=(it.armor||0)*(1+p('Armor'));
+    r.push(['Effective health',Math.round(hp*(1+ar/300)+sh),1],['Health',Math.round(hp)],['Shields',Math.round(sh)],['Armor',Math.round(ar)],['Energy',Math.round(up(it.power,50)*(1+p('Energy Max')))]);
+    for(const row of r){const extra=flat[row[0]];if(extra){row[1]+=extra}}
+    if(r.length&&(wf||it.health))r[0][1]=Math.round(r[1][1]*(1+r[3][1]/300)+r[2][1]);
+    if(wf&&it.sprintSpeed)r.push(['Sprint speed',+(it.sprintSpeed*(1+p('Sprint Speed'))).toFixed(2)]);
+    if(wf)for(const [k,cap] of [['Ability Strength'],['Ability Duration'],['Ability Range'],['Ability Efficiency',175]])r.push([k,Math.round(Math.min(cap||1e9,100+(t[k]||0)))+'%']);
+    if(!wf&&!it.health){r.length=0;skipped.push('Base health, shields and armor for this companion are not in the game data')}
+    return {r,skipped};
+  }
+  const a=attacks(it)[build.attack||0]||attacks(it)[0];
+  const raw=Object.entries(a.damage||{}).filter(([k,v])=>v>0&&k!=='total');
+  const val=adversary(build.item)&&VALENCE.includes(build.valence?.type)?build.valence:null;
+  if(val)raw.push([val.type,raw.reduce((s,[,v])=>s+ +v,0)*val.pct/100]); // the bonus counts as base damage
+  const base=raw.reduce((s,[,v])=>s+ +v,0);
+  const scale=1+p('Damage'), dmg={}, add=(k,v)=>dmg[k]=(dmg[k]||0)+v;
+  const order=[];const push=(e,v)=>{const f=order.find(x=>x[0]===e);f?f[1]+=v:order.push([e,v])};
+  for(const [e,v] of elements)push(e,base*v/100);
+  for(const [k,v] of raw){const key=k==='fire'?'heat':k;
+    if(['heat','cold','electricity','toxin'].includes(key))push(key,+v);
+    else add(key,+v*(['impact','puncture','slash'].includes(key)?1+p(key[0].toUpperCase()+key.slice(1)):1));}
+  for(let i=0;i<order.length;i+=2){const x=order[i],y=order[i+1];
+    if(y)add(COMBO[[x[0],y[0]].sort().join('+')],x[1]+y[1]);else add(x[0],x[1]);}
+  for(const k of ['Blast','Radiation','Gas','Magnetic','Viral','Corrosive'])if(t[k])add(k.toLowerCase(),base*p(k));
+  const talons=L.focus==='Madurai'&&['Primary','Secondary','Melee'].includes(build.cat);
+  const ips=['impact','puncture','slash'].filter(k=>dmg[k]>0).map(k=>[k,dmg[k]]), ipsTotal=ips.reduce((n,[,v])=>n+v,0);
+  // Tau pairs with a physical MOD: Impact = Bind, Puncture = Marrow, Slash = Rend
+  if(t['Tau Damage']){
+    const tau=base*p('Tau Damage'), with_=phys.find(x=>dmg[x.toLowerCase()]>0);
+    if(with_){const k=with_.toLowerCase();add({impact:'bind',puncture:'marrow',slash:'rend'}[k],dmg[k]+tau);delete dmg[k]}
+    else add('tau',tau);
+  }
+  if(talons)for(const [k,v] of ips)add(k,base*.3*v/ipsTotal); // Phoenix Talons: added after physical mods, never joins Bind
+  for(const k in dmg)dmg[k]*=scale;
+  const hit=Object.values(dmg).reduce((s,v)=>s+v,0);
+  const cc=Math.max(0,(a.crit_chance||0)/100*(1+p('Critical Chance'))), cm=(a.crit_mult||1)*(1+p('Critical Damage'));
+  const sc=(a.status_chance||0)/100*(1+p('Status Chance')), ms=(it.multishot||1)*(1+p('Multishot'));
+  const rate=Math.max(.05,(a.speed||it.fireRate||1)*(1+p('Fire Rate')));
+  const shot=hit*ms*(1+cc*(cm-1)), melee=isMelee(build);
+  r.push([melee?'Average DPS (hits only)':'Burst DPS',Math.round(shot*rate),1]);
+  if(!melee&&it.magazineSize){const mag=Math.max(1,Math.round(it.magazineSize*(1+p('Magazine Capacity')))), rl=(it.reloadTime||0)/Math.max(.1,1+p('Reload Speed'));
+    r.push(['Sustained DPS',Math.round(shot*mag/(mag/rate+rl)),1],['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
+  r.push(['Average damage per '+(melee?'hit':'shot'),Math.round(shot)],['Critical chance',(cc*100).toFixed(1)+'%'],['Critical multiplier',cm.toFixed(2)+'x'],['Status chance',(sc*100).toFixed(1)+'%'],[melee?'Attack speed':'Fire rate',rate.toFixed(2)]);
+  if(!melee)r.push(['Multishot',ms.toFixed(2)]);
+  for(const [k,v] of Object.entries(dmg))r.push([k+' per hit',+v.toFixed(1)]);
+  r.push(['Total per hit',+hit.toFixed(1)]);
+  for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient'])if(t['Damage to '+f])r.push(['Burst DPS vs '+f,Math.round(shot*rate*(1+p('Damage to '+f)))]);
+  return {r,skipped};
+}
+
+
+// ---------- screens ----------
+const CDN='https://cdn.warframestat.us/img/';
+function pic(x,cls){
+  const urls=[x.wikiaThumbnail,x.imageName&&CDN+encodeURIComponent(x.imageName)].filter(Boolean);
+  if(x.category!=='Mods'&&x.category!=='Arcanes')urls.reverse();
+  const i=el('img',null,cls); if(!urls.length)return el('span');
+  i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';
+  i.onerror=()=>urls.length?i.src=urls.shift():i.remove();i.src=urls.shift();return i;
+}
+const SYM={madurai:'Madurai V',vazarin:'Vazarin D',naramon:'Naramon \u2013',zenurik:'Zenurik =',unairu:'Unairu',penjaga:'Penjaga',umbra:'Umbra \u03a8',universal:'Omni'};
+const polName=p=>SYM[p]||'no polarity';
+const hasReactor=r=>isExaltedRole(r)||L.items[r]?.reactor!==false;
+// exalted melee weapons have their stance built in: the stance slot is locked and adds capacity
+const lockedStance=()=>!!exItem(B.cat,B.item)&&B.cat==='Melee'&&!PSEUDO.includes(plain(B.item))&&plain(B.item)!=='Garuda Talons';
+const locked=s=>s.kind==='Stance'&&lockedStance();
+const builtIn=()=>lockedStance()?10:0;
+
+const ROLES={frame:['Warframe',['Warframes']],primary:['Primary',['Primary']],secondary:['Secondary',['Secondary']],melee:['Melee',['Melee']],
+  companion:['Companion',['Sentinels','Pets']],exalted1:['Exalted',['Primary','Secondary','Melee','Arch-Gun','Pets']],exalted2:['Exalted',['Primary','Secondary','Melee','Arch-Gun','Pets']],cweapon:['Companion weapon',['SentinelWeapons']],archgun:['Arch-gun',['Arch-Gun']],archmelee:['Arch-melee',['Arch-Melee']]};
+const TABS={Warframe:['frame','primary','secondary','melee'],Companion:['companion','cweapon'],Archwing:['archgun','archmelee']};
+let L={name:'My loadout',items:{}}, tab='Warframe', role='frame', swapRole=null, hover='frame', pins={};
+// every screen is a browser history entry, so the mouse back / forward buttons work
+let restoring=false;
+const pageKey=s=>JSON.stringify(s,(k,v)=>['q','sort','n','y','back'].includes(k)?undefined:v);
+function record(state){if(!restoring&&history.state&&pageKey(history.state)!==pageKey(state))history.pushState(state,'')}
+const SCREENS=['arsenal','upgrade','codex','live','chart','about'];
+const show=id=>{for(const s of SCREENS)$(s).hidden=s!==id;
+  if(id==='arsenal')record({s:'arsenal'});
+  const e=$(id);e.classList.remove('enter');void e.offsetWidth;e.classList.add('enter');clearTimeout(e.t);e.t=setTimeout(()=>e.classList.remove('enter'),1000)};
+function restore(state){
+  restoring=true;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+  if(state.s==='upgrade'&&build(state.role))openUpgrade(state.role);
+  else if(state.s==='codex')openCodex(state.cx);
+  else if(['live','chart','about'].includes(state.s))openPage(state.s);
+  else{show('arsenal');renderArsenal()}
+  restoring=false;
+}
+addEventListener('popstate',e=>{if(!e.state)return;if(e.state.s==='guard')history.forward();else restore(e.state)});
+const btn=(text,fn,cls)=>{const b=el('button',text,cls);b.onclick=e=>{e.stopPropagation();fn()};return b};
+const configName=(e,i)=>e.names?.[i]||'Config '+(i<26?String.fromCharCode(65+i):i+1);
+const build=r=>{const e=L.items[r];return e&&e.configs[e.active]};
+const pickable=c=>D[c].filter(x=>x.type!=='Zaw Component'&&!x.bound).sort((a,b)=>a.name.localeCompare(b.name));
+function equip(r,cat,name){
+  const c=fresh(cat,name); L.items[r]={active:0,names:[],configs:[c,structuredClone(c),structuredClone(c)]}; delete pins[r];
+}
+const TYPE={ // colour, glyph path
+  impact:['#8fb3c9','M5 5h9v5H5zM9 10l8 9'],puncture:['#c9c9a0','M4 20 19 5M19 5h-7M19 5v7M5 13l6 6'],slash:['#e0605a','M19 3C16 13 11 18 4 21C9 15 11 9 19 3'],
+  heat:['#ff8a3c','M12 3c1 5 7 7 6 12a6 6 0 0 1-12 0c0-3 2-4 3-7 2 2 3 3 3 5 1-3 1-6 0-10'],cold:['#7fd4ff','M12 2v20M3 7l18 10M21 7 3 17'],
+  electricity:['#b98cff','M14 2 5 14h6l-2 8 10-13h-6z'],toxin:['#6fd46f','M12 3c5 6 7 9 7 12a7 7 0 0 1-14 0c0-3 2-6 7-12M9 15h.1M15 15h.1'],
+  blast:['#d9534f','M12 2v6M12 16v6M2 12h6M16 12h6M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4'],radiation:['#e8d24a','M12 12 8 4h8zM12 12l9 1-4 7zM12 12l-5 8-4-7z'],
+  gas:['#4fc7a5','M7 17a4 4 0 1 1 1-8 5 5 0 0 1 9 1 3.5 3.5 0 1 1 0 7z'],magnetic:['#6f8cff','M6 3v9a6 6 0 0 0 12 0V3M6 7h4M14 7h4'],
+  viral:['#d46fc0','M12 8a4 4 0 1 0 .1 0M12 2v6M12 16v6M3 7l6 3M15 14l6 3M3 17l6-3M15 10l6-3'],corrosive:['#a8d043','M5 8h14l-3 6H8zM9 17v3M15 17v4M12 16v2'],
+  tau:['#ff6fa8','M2 12q10-12 20 0q-10 12-20 0M12 12h.1'],bind:['#c9a3ff','M12 12c0-3 4-3 4 0s-7 5-8 0 5-9 10-6 3 11-4 13'],
+  marrow:['#ff9db5','M12 3v18M6 7l6 5 6-5M6 17l6-5 6 5'],rend:['#ff5f7a','M4 20 10 4M10 20 16 4M16 20l5-13'],void:['#9a8cff','M12 3a9 9 0 1 0 .1 0M12 8a4 4 0 1 0 .1 0']};
+const PAIR={blast:['heat','cold'],radiation:['heat','electricity'],gas:['heat','toxin'],magnetic:['cold','electricity'],viral:['cold','toxin'],corrosive:['electricity','toxin'],bind:['impact','tau'],marrow:['puncture','tau'],rend:['slash','tau']};
+function glyph(k){
+  const [c,d]=TYPE[k], s=el('span',null,'st');s.title=k;
+  s.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="'+c+'" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';return s;
+}
+function statLabel(k){
+  const td=el('td'), type=k.endsWith(' per hit')&&k.slice(0,-8);
+  if(!TYPE[type]){td.textContent=k;return td}
+  td.append(glyph(type),el('span',type[0].toUpperCase()+type.slice(1),'tname'));
+  if(PAIR[type])td.append(' (',glyph(PAIR[type][0]),' + ',glyph(PAIR[type][1]),')');
+  return td;
+}
+function statTable(b){
+  const t=el('table'), now=b&&results(b); if(!now)return t;
+  const old=pins[role]&&pins[role].item===b.item?results(pins[role]):null;
+  for(const [k,v,big] of now.r){const tr=el('tr'),td=el('td',v.toLocaleString(),big?'big':'');
+    const prev=!$('upgrade').hidden&&old?.r.find(x=>x[0]===k)?.[1];
+    if(typeof v==='number'&&typeof prev==='number'&&prev){const c=(v/prev-1)*100;td.append(el('div',(c>=0?'+':'')+c.toFixed(1)+'% vs pinned',c<0?'bad':'good'))}
+    tr.append(statLabel(k),td);t.append(tr)}
+  return t;
+}
+// the frame's own weapons and companions appear under it, and follow it when you swap frames
+const isExaltedRole=r=>r.startsWith('exalted');
+function syncExalted(){
+  const b=build('frame'), ids=(b&&D.Warframes.find(x=>x.name===b.item)?.exalted)||[];
+  const list=ids.flatMap(id=>['Primary','Secondary','Melee','Arch-Gun','Pets'].flatMap(c=>D[c].filter(x=>x.uniqueName===id).map(x=>[c,x.name])));
+  for(const [i,r] of ['exalted1','exalted2'].entries()){
+    const want=list[i], have=build(r);
+    if(!want){delete L.items[r];delete pins[r];if(hover===r)hover='frame'}
+    else if(!have||have.item!==want[1]||have.cat!==want[0])equip(r,want[0],want[1]);
+  }
+  TABS.Warframe=['frame','primary','secondary','melee',...['exalted1','exalted2'].filter(r=>L.items[r])];
+}
+function renderArsenal(){
+  syncExalted();
+  $('lname').value=L.name;
+  $('tabs').replaceChildren(...Object.keys(TABS).map(t=>btn(t,()=>{tab=t;hover=TABS[t][0];renderArsenal()},t===tab?'on':'')));
+  $('cards').replaceChildren(...TABS[tab].map(r=>{
+    const b=build(r), c=el('div',null,'card'+(r===hover?' on':''));
+    c.tabIndex=0;
+    if(b)c.append(pic(D[b.cat].find(x=>x.name===b.item),'art'));
+    c.append(el('small',ROLES[r][0]),el('b',b?b.item:'Empty'),el('small',b?configName(L.items[r],L.items[r].active)+' · '+b.slots.filter(s=>s.id).length+' equipped':'Choose Swap'));
+    const m=el('div',null,'menu');if(!isExaltedRole(r))m.append(btn('SWAP',()=>openSwap(r)));
+    if(b){m.append(btn('UPGRADE',()=>openUpgrade(r)));c.ondblclick=()=>openUpgrade(r)}
+    c.append(m);
+    c.onmouseenter=c.onfocusin=c.onclick=()=>{if(hover===r)return;hover=r;[...$('cards').children].forEach(x=>x.classList.toggle('on',x===c));preview()};
+    return c}));
+  preview();
+}
+function preview(){
+  const b=build(hover), P=$('preview'), S=$('stage'); P.replaceChildren(); S.replaceChildren(); if(!b)return;
+  role=hover;B=b;
+  const it=item(), e=L.items[role];
+  S.append(pic(it,'model'));
+  const forma=btn('Forma: '+(e.forma||0),()=>{const v=prompt('How many forma on '+b.item+'?',e.forma||0);if(v!==null&&/^\d{1,3}$/.test(v.trim())){e.forma=+v;preview()}},'chip');
+  forma.title='Click to set the real number';
+  P.append(el('h2',b.item),el('p',it.description||'','dim'),forma);
+  if(role==='frame')P.append(el('span','Archon shards: '+frameShards().filter(Boolean).length+' / 5','chip'),shardRow());
+  P.append(statTable(b));
+}
+function openSwap(r){swapRole=r;$('swapq').value='';$('swaptitle').textContent='Swap '+ROLES[r][0].toLowerCase();renderSwap();$('swap').showModal();$('swapq').focus()}
+function renderSwap(){
+  const q=$('swapq').value.toLowerCase(), all=ROLES[swapRole][1].flatMap(c=>pickable(c).map(x=>[c,x])).filter(([,x])=>x.name.toLowerCase().includes(q));
+  $('swapcount').textContent=all.length+' items';
+  $('swapgrid').replaceChildren(...all.map(([c,x])=>{const d=btn(x.name,()=>{equip(swapRole,c,x.name);hover=swapRole;$('swap').close();renderArsenal()},'tile');
+    d.prepend(pic(x,'thumb'));d.append(el('small',(x.type||c)+(x.masteryReq?' · MR '+x.masteryReq:'')));return d}));
+}
+function openUpgrade(r){
+  role=r;record({s:'upgrade',role:r});B=build(r);sel=Math.max(0,B.slots.findIndex(s=>s.kind==='Mod'));
+  $('search').value='';$('polf').value='';show('upgrade');$('notes').value=B.notes;$('custom').value=B.custom;
+  $('attack').replaceChildren(...(isWep()?attacks(item()):[]).map((a,i)=>new Option(a.name,i)));
+  $('attack').value=B.attack||0;$('attackrow').hidden=!isWep();render();
+}
+function renderConfigs(){
+  const e=L.items[role]; e.names=e.names||[];
+  const redo=()=>openUpgrade(role);
+  const rename=()=>{const v=prompt('Name for this config',configName(e,e.active));if(v===null)return;e.names[e.active]=v.trim().slice(0,30);render()};
+  const add=btn('+',()=>{e.configs.push(structuredClone(B));e.names[e.configs.length-1]='';e.active=e.configs.length-1;redo();say('Copied into a new config')});
+  add.title='New config, copied from this one';add.disabled=e.configs.length>=20;
+  const del=btn('Delete',()=>{if(!confirm('Delete "'+configName(e,e.active)+'"?'))return;e.configs.splice(e.active,1);e.names.splice(e.active,1);e.active=Math.max(0,e.active-1);redo()});
+  del.disabled=e.configs.length<2;
+  $('configs').replaceChildren(...e.configs.map((c,i)=>{const b=btn(configName(e,i),()=>{e.active=i;redo()},e.active===i?'on':'');b.ondblclick=rename;return b}),add,btn('Rename',rename),del);
+}
+// --- drag and drop ---
+let drag=null;
+function canDrop(m,i){
+  const s=B.slots[i], arc=ARC.includes(m);
+  if(locked(s))return false;
+  if(arc!==(s.kind==='Arcane'))return false;
+  if(!$('all').checked&&!fits(m,s.kind))return false;
+  return !B.slots.some((x,n)=>n!==i&&n!==drag?.from&&x.id&&family(find(x.id)?.name||'')===family(m.name));
+}
+function drop(i){
+  const d=drag, to=B.slots[i]; drag=null; if(!d)return;
+  const m=find(d.id); if(!m||d.from===i)return;
+  if(!canDrop(m,i)&&d.from===undefined){say(m.name+' does not fit that slot');return}
+  if(d.from===undefined){to.id=m.uniqueName;to.rank=m.levelStats.length-1}
+  else{const from=B.slots[d.from], other=find(to.id);
+    const ok=(x,slot)=>ARC.includes(x)===(slot.kind==='Arcane')&&($('all').checked||fits(x,slot.kind));
+    if(!ok(m,to)||(other&&!ok(other,from))){say('Those cannot trade places');return}
+    [from.id,to.id]=[to.id,from.id];[from.rank,to.rank]=[to.rank,from.rank];}
+  sel=i;render();
+}
+function draggable(node,info){node.draggable=true;
+  node.ondragstart=e=>{drag=info;hidePop();e.dataTransfer.setData('text/plain',info.id);e.dataTransfer.effectAllowed='move';setTimeout(()=>{if(drag)paintSlots(find(info.id))},0)};
+  node.ondragend=()=>{drag=null;document.querySelectorAll('.slot').forEach(x=>x.classList.remove('over','match','clash','cant','open'))};}
+// ---- game-style mod cards ----
+const POLPATH={madurai:'M4 5l3 1 5 12 8-14',vazarin:'M8 5v14c13-1 13-13 0-14M4 12h4',naramon:'M4 11h16M4 11v4',zenurik:'M5 9h14M5 15h14',
+  unairu:'M12 4a8 8 0 1 0 .1 0M7 12h10',penjaga:'M5 5l7 8 7-8M12 13v7',umbra:'M12 3v18M5 6c0 11 14 11 14 0',universal:'M12 4a8 8 0 1 0 .1 0M12 11v2'};
+const polMatch=(m,pol)=>!!pol&&(pol===m.polarity||(pol==='universal'&&m.polarity!=='umbra'));
+function polGlyph(p){const e=el('span',null,'pg');e.title=polName(p);
+  e.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(POLPATH[p]||'')+'"/></svg>';return e}
+function face(m,rank,cost,state){ // art fills the card, name on a plate, drain top right
+  const f=el('div',null,'face '+(m.rarity||'')), art=pic(m,'art-fill');art.draggable=false;f.append(art);
+  if(cost!==null){const d=el('span',null,'drain '+state);d.append(String(Math.abs(cost))+(cost<0?'+':''),polGlyph(m.polarity));f.append(d)}
+  const plate=el('div',null,'plate');plate.append(el('b',m.name),el('small',statsAt(m,rank).join(' \u00b7 ')));
+  const pips=el('i',null,'pips');for(let n=0;n<m.levelStats.length-1;n++)pips.append(el('u',null,n<rank?'on':''));
+  f.append(plate,pips);return f;
+}
+let popTimer;
+function hidePop(){clearTimeout(popTimer);$('pop').hidden=true}
+function popOn(node,m,rank){
+  node.onmouseenter=()=>{clearTimeout(popTimer);popTimer=setTimeout(()=>{if(drag||!node.isConnected)return;
+    const p=$('pop'), img=pic(m,'popimg');img.loading='eager';
+    p.className=m.rarity||'';p.replaceChildren(img,el('b',m.name),...statsAt(m,rank).map(t=>el('p',t)),el('small','Rank '+rank+' / '+(m.levelStats.length-1),'dim'));p.hidden=false;
+    const place=()=>{const r=node.getBoundingClientRect(), w=p.offsetWidth, h=p.offsetHeight;
+      p.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';
+      p.style.top=Math.max(8,Math.min(innerHeight-h-8,r.top+r.height/2-h/2))+'px'};
+    place();img.onload=place},250)};
+  node.onmouseleave=hidePop;
+}
+function lockedSlot(s,i){
+  const d=el('div',null,'slot mslot full locked'), f=el('div',null,'face'), art=pic(item(),'art-fill'), tag=el('span','+10','drain match'), plate=el('div',null,'plate');
+  d.dataset.i=i;d.style.gridArea=gridArea(s,i);art.draggable=false;
+  plate.append(el('b',B.item),el('small','Built-in stance'));f.append(art,tag,plate);
+  d.append(el('div',null,'polrow'),f,el('div',null,'ctl'));return d;
+}
+function hidePols(){$('polmenu')?.remove()}
+// change one slot's polarity; a slot that differs from how the item ships counts as one forma
+function setSlotPol(i,p){
+  const factory=fresh(B.cat,B.item).slots[i].pol, was=B.slots[i].pol, it=L.items[role];
+  if(p===was)return;
+  setPols({[i]:p});
+  it.forma=Math.max(0,(it.forma||0)+(was===factory?1:0)-(p===factory?1:0));
+  render();
+}
+function polButton(s,i,state){
+  const b=el('button',null,'polbadge '+state);b.title='Slot polarity: '+polName(s.pol);b.setAttribute('aria-label',b.title);
+  b.append(s.pol?polGlyph(s.pol):el('span','\u2013','pg'),el('span','\u25BE','caret'));
+  b.onclick=e=>{e.stopPropagation();hidePop();const open=$('polmenu')?.dataset.i===String(i);hidePols();if(open)return;
+    const m=el('div',null,'menu');m.id='polmenu';m.dataset.i=i;
+    for(const p of POL){const o=btn('',()=>{hidePols();setSlotPol(i,p)},p===s.pol?'on':'');o.append(p?polGlyph(p):el('span','\u2013','pg'),el('span',p==='universal'?'Omni (universal)':p?p[0].toUpperCase()+p.slice(1):'None'));m.append(o)}
+    document.body.append(m);const r=b.getBoundingClientRect();
+    m.style.left=Math.max(8,Math.min(innerWidth-m.offsetWidth-8,r.right-m.offsetWidth))+'px';
+    m.style.top=Math.max(8,Math.min(innerHeight-m.offsetHeight-8,r.bottom+2))+'px';};
+  return b;
+}
+addEventListener('click',e=>{if(!$('polmenu')?.contains(e.target))hidePols()});
+addEventListener('keydown',e=>{if(e.key==='Escape')hidePols()});
+function modSlot(s,i){
+  if(locked(s))return lockedSlot(s,i);
+  const m=find(s.id), d=el('div',null,'slot mslot'+(m?' full':'')+(i===sel?' sel':''));d.dataset.i=i;
+  if(!sideExilus(s))d.style.gridArea=gridArea(s,i);
+  d.onclick=()=>{sel=i;$('search').value='';$('type').value='';render();$('search').focus()};
+  dropTarget(d,i);
+  const top=el('div',null,'polrow'), state=m&&s.pol?(polMatch(m,s.pol)?'match':'clash'):'';
+  top.append(polButton(s,i,state));
+  d.append(top);
+  if(m){const f=face(m,s.rank,drain(s),state);draggable(f,{id:s.id,from:i});popOn(f,m,s.rank);
+    const row=el('div',null,'ctl'), max=m.levelStats.length-1;
+    row.append(btn('\u2212',()=>{s.rank=Math.max(0,s.rank-1);render()}),el('small',s.rank+'/'+max),btn('+',()=>{s.rank=Math.min(max,s.rank+1);render()}),btn('\u2715',()=>{s.id=null;sel=i;render()}));
+    d.append(f,row);}
+  else{const f=el('div',null,'face empty');f.append(el('b',s.id?'Missing from data':s.kind==='Mod'?'':s.kind));if(s.pol){const c=el('span',null,'drain');c.append(polGlyph(s.pol));f.append(c)}d.append(f,el('div',null,'ctl'))}
+  return d;
+}
+function dropTarget(d,i){
+  d.ondragover=e=>{if(drag){e.preventDefault();d.classList.add('over')}};
+  d.ondragleave=()=>d.classList.remove('over');
+  d.ondrop=e=>{e.preventDefault();d.classList.remove('over');drop(i)};
+}
+// while dragging: green where the polarity matches, red where it clashes, faded where it cannot go
+function paintSlots(m){
+  for(const d of document.querySelectorAll('#slots .slot,#arcanes .slot')){
+    const i=+d.dataset.i, s=B.slots[i];
+    d.classList.add(!canDrop(m,i)?'cant':s.kind!=='Arcane'&&s.pol?(polMatch(m,s.pol)?'match':'clash'):'open');
+  }
+}
+function card(s,i){
+  if(s.kind!=='Arcane')return modSlot(s,i);
+  const m=find(s.id), d=el('div',null,'slot '+(m?'full '+(m.rarity||''):'')+(i===sel?' sel':''));
+  d.dataset.i=i;
+  d.onclick=()=>{sel=i;$('search').value='';$('type').value='';render();$('search').focus()};
+  const cost=m&&s.kind!=='Arcane'?drain(s):null;
+  if(m)draggable(d,{id:s.id,from:i});
+  dropTarget(d,i);
+  d.append(el('small',s.kind+(cost!==null?' · '+Math.abs(cost)+(cost<0?' gained':''):'')));
+  if(m){const art=pic(m,'mimg');art.draggable=false;d.append(art,el('b',m.name),el('small',statsAt(m,s.rank).join(' · '),'stats'));
+    const row=el('div',null,'ctl'), max=m.levelStats.length-1;
+    row.append(btn('−',()=>{s.rank=Math.max(0,s.rank-1);render()}),el('small',s.rank+'/'+max),btn('+',()=>{s.rank=Math.min(max,s.rank+1);render()}),btn('✕',()=>{s.id=null;sel=i;render()}));
+    d.append(row);}
+  else d.append(el('b',s.id?'Missing from data':'Empty','dim'));
+  if(s.kind!=='Arcane')d.append(el('small',polName(s.pol),'pol'));
+  return d;
+}
+function place(m){
+  const type=m.levelStats&&$('type').value;
+  if(type&&!(B.slots[sel].kind===type||(type==='Mod'&&B.slots[sel].kind==='Exilus'&&fits(m,'Exilus')))){
+    const empty=B.slots.findIndex(x=>x.kind===type&&!x.id);sel=empty>=0?empty:B.slots.findIndex(x=>x.kind===type)}
+  const s=B.slots[sel];if(locked(s)){say('That stance is built in');return}s.id=m.uniqueName;s.rank=m.levelStats.length-1;
+  const n=B.slots.findIndex((x,i)=>i>sel&&!x.id&&x.kind===s.kind);if(n>=0)sel=n;
+  $('search').value='';hidePop();render();$('search').focus();
+}
+function renderList(){
+  for(const o of $('type').options)o.disabled=!!o.value&&!B.slots.some(x=>x.kind===o.value);
+  if($('type').selectedOptions[0]?.disabled)$('type').value='';
+  const kind=$('type').value||B.slots[sel].kind, arc=kind==='Arcane', q=$('search').value.toLowerCase(), pf=$('polf').value, rare=$('rarity').value;
+  const used=B.slots.filter((x,i)=>x.id&&!(i===sel&&x.kind===kind)).map(x=>family(find(x.id)?.name||''));
+  const max=m=>m.levelStats.length-1; let list=(arc?ARC:MODS).filter(m=>($('all').checked||fits(m,kind))&&!used.includes(family(m.name))&&(!pf||m.polarity===pf)&&(!rare||m.rarity===rare)&&(m.name+' '+statsAt(m,max(m)).join(' ')).toLowerCase().includes(q));
+  const mode=$('sort').value;
+  if(mode==='prime')list=list.filter(m=>/^Primed /.test(m.name)||m.isPrime);
+  if(mode==='rank')list.sort((a,b)=>max(b)-max(a)||a.name.localeCompare(b.name));
+  else if(mode==='drain')list.sort((a,b)=>Math.abs(b.baseDrain||0)+max(b)-Math.abs(a.baseDrain||0)-max(a));
+  else list.sort((a,b)=>a.name.localeCompare(b.name));
+  $('picktitle').textContent=(arc?'Arcanes':kind==='Mod'?'Mods':kind+' mods')+' ('+list.length+')';
+  $('list').replaceChildren(...list.map(m=>{const d=btn('',()=>place(m),'mod '+(m.rarity||''));
+    const f=face(m,max(m),arc?null:(kind==='Aura'||kind==='Stance'?-1:1)*(Math.abs(m.baseDrain||0)+max(m)),'');
+    draggable(d,{id:m.uniqueName});popOn(d,m,max(m));d.append(f);return d}));
+}
+function setValence(v){for(const c of L.items[role].configs)c.valence=v?{...v}:null;B=build(role)}
+function renderValence(){
+  const box=$('valence');box.hidden=!adversary(B.item);if(box.hidden)return;
+  const type=el('select'), pct=el('input',null,'num');
+  type.append(new Option('None',''),...VALENCE.map(v=>new Option(v[0].toUpperCase()+v.slice(1),v)));type.value=B.valence?.type||'';
+  Object.assign(pct,{type:'number',min:25,max:60,step:0.1,value:B.valence?.pct??60});
+  const set=()=>{const n=Math.min(60,Math.max(25,+pct.value||60));setValence(type.value?{type:type.value,pct:+n.toFixed(1)}:null);renderStats()};
+  type.onchange=pct.onchange=set;
+  box.replaceChildren(el('h3','Valence bonus'),type,' ',pct,' %');
+}
+function valenceScreen(){
+  const have=B.valence;
+  screen('Select Damage Type','Changes the element. Your percentage stays.',tiles(VALENCE.map(v=>[v[0].toUpperCase()+v.slice(1),have?.type===v?'Current':'',()=>{setValence({type:v,pct:have?.pct??60});closeAct()},glyph(v)])),[btn('Cancel',actions)]);
+}
+function renderStats(){
+  const used=B.slots.reduce((n,s)=>n+Math.max(0,drain(s)),0), cap=(hasReactor(role)?60:30)+builtIn()+B.slots.reduce((n,s)=>n+Math.max(0,-drain(s)),0);
+  $('captext').textContent=(cap-used)+' / '+cap;$('capbar').style.width=Math.min(100,used/cap*100)+'%';$('cap').className=used>cap?'bad':'';
+  $('out').replaceChildren(statTable(B));
+  if(adversary(B.item)&&!B.valence)$('out').prepend(el('p','Pick your valence bonus above so the damage is right.','bad'));
+  const now=results(B); if(now.skipped.length){$('out').append(el('h3','Not counted'));now.skipped.forEach(x=>$('out').append(el('p',x,'dim')))}
+}
+function renderReactor(){
+  if(isExaltedRole(role)){$('formas').replaceChildren(el('span',B.cat==='Pets'?'Reactor built in':'Catalyst built in'+(builtIn()?', stance +10':''),'dim'));return}
+  const rn=isItemReactor(), lab=el('label',null,'switch'), box=el('input');box.type='checkbox';box.checked=hasReactor(role);
+  box.onchange=()=>{L.items[role].reactor=box.checked;render()};
+  lab.append(icon('reactor','Orokin '+rn),el('span','Orokin '+rn),box,el('i'));$('formas').replaceChildren(lab);
+}
+function renderAbilities(){
+  const it=item(), box=$('abilities');box.hidden=B.cat!=='Warframes'||!it.abilities?.length;if(box.hidden)return;
+  const row=el('div',null,'abrow'), info=el('div',null,'abinfo');
+  const passive=()=>info.replaceChildren(...(it.passiveDescription?[el('b','Passive'),el('p',clean(it.passiveDescription))]:[]));
+  it.abilities.forEach((a,n)=>{const b=el('button',null,'abil-ic');b.title=a.name;b.append(pic(a,'abimg'),el('span',String(n+1)));
+    b.onmouseenter=b.onfocus=b.onclick=()=>info.replaceChildren(el('b',a.name),el('p',clean(a.description||'')));b.onmouseleave=b.onblur=passive;row.append(b)});
+  passive();box.replaceChildren(row,info);
+}
+// passives that reach the warframe or its weapons; values from the Warframe wiki, max rank
+const FOCUS={
+  Madurai:[['Phoenix Talons','+30% physical damage on weapons',true],['Power Transfer','+50% casting speed for 20s after transferring back']],
+  Vazarin:[['Mending Unity','+25m affinity range'],['Mending Soul','First 4 revives are instant, later ones 100% faster']],
+  Naramon:[['Power Spike','Melee combo drains 5 at a time instead of resetting'],['Affinity Spike','+45% melee affinity']],
+  Unairu:[['Stone Skin','+200 armor',true]],
+  Zenurik:[['Energy Pulse','Energy pickups give 50% more over 5s'],['Inner Might','One ability cast costs no energy, every 60s']]};
+function renderFocus(){
+  const pickf=el('select'), list=el('div');
+  pickf.append(new Option('None',''),...Object.keys(FOCUS).map(k=>new Option(k,k)));pickf.value=FOCUS[L.focus]?L.focus:'';
+  pickf.onchange=()=>{L.focus=pickf.value;renderFocus();renderStats()};
+  for(const [n,text,counted] of FOCUS[L.focus]||[]){const p=el('p');p.append(el('b',n),' '+text,el('small',counted?'counted in stats':'not a stat, not counted',counted?'good':'dim'));list.append(p)}
+  $('focus').replaceChildren(el('h3','Focus school'),pickf,list);
+}
+function render(){
+  $('title').textContent='Upgrades / '+B.item;
+  hidePop();hidePols();if(B.slots[sel]&&locked(B.slots[sel]))sel=B.slots.findIndex(x=>x.kind==='Mod');renderReactor();renderAbilities();renderFocus();
+  renderConfigs();
+  $('upgrade').style.setProperty('--n',columns());$('slots').style.gridTemplateColumns='repeat('+columns()+',minmax(0,var(--cw,1fr)))';
+  $('slots').replaceChildren(...B.slots.map((s,i)=>s.kind==='Arcane'||sideExilus(s)?null:card(s,i)).filter(Boolean));
+  const side=[...B.slots.map((s,i)=>s.kind==='Arcane'?card(s,i):null),...B.slots.map((s,i)=>sideExilus(s)?card(s,i):null)].filter(Boolean);
+  $('arcanes').replaceChildren(...side);$('arcanes').hidden=!side.length;
+  document.querySelector('.up').classList.toggle('noside',!side.length);
+  renderValence();renderStats();renderList();
+}
+const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:H,body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j};
+const say=m=>{$('status').textContent=m;clearTimeout(say.t);say.t=setTimeout(()=>$('status').textContent='',5000)};
+async function loadData(){D=await(await fetch('/api/data')).json();
+  while(!D.Warframes.length){say('Downloading game data, first run only...');await new Promise(r=>setTimeout(r,3000));D=await(await fetch('/api/data')).json()}
+  prep();$('ver').textContent='Data '+(D.version||'missing')}
+async function refresh(){await loadData();if(typeof badge==='function')badge()}
+async function loadSaved(){saved=await(await fetch('/api/builds')).json();$('builds').replaceChildren(new Option('Load saved…',''),...saved.map((b,i)=>new Option(b.name,i)))}
+const okBuild=b=>b&&CATS.includes(b.cat)&&Array.isArray(b.slots)&&typeof b.custom==='string'&&D[b.cat].some(x=>x.name===b.item);
+function open_(data){
+  if(data.items){ // full loadout
+    const ok=Object.entries(data.items).filter(([r,e])=>ROLES[r]&&e.configs?.length>=1&&e.configs.length<=20&&e.configs.every(okBuild)&&Number.isInteger(e.active)&&e.configs[e.active]);
+    if(!ok.length)throw Error('nothing usable in that file');
+    L={name:String(data.name||'Imported'),focus:String(data.focus||''),items:Object.fromEntries(structuredClone(ok))};
+    for(const e of Object.values(L.items)){e.configs=e.configs.map(normalize);e.names=(Array.isArray(e.names)?e.names:[]).map(n=>n?String(n).slice(0,30):'')}
+  }else{ // single build saved by the first version
+    if(!okBuild(data))throw Error('not a build file');
+    const r=Object.keys(ROLES).find(r=>ROLES[r][1].includes(data.cat));
+    L.items[r]={active:0,names:[],configs:[0,1,2].map(()=>normalize(structuredClone(data)))};L.name=data.name||L.name;hover=r;tab=Object.keys(TABS).find(t=>TABS[t].includes(r));
+  }
+  pins={};show('arsenal');renderArsenal();
+}
+async function save(){try{L.name=$('lname').value;const j=await post('/api/save',L);L.name=j.name;$('lname').value=j.name;await loadSaved();say('Saved '+j.name)}catch(e){say(e.message)}}
+$('save').onclick=$('save2').onclick=save;
+$('rename').onclick=async()=>{
+  const old=L.name, name=(prompt('New name for this loadout',old)||'').trim();
+  if(!name||name===old)return;
+  const same=name.toLowerCase()===old.toLowerCase(), had=saved.some(b=>b.name===old);
+  if(!same&&saved.some(b=>b.name.toLowerCase()===name.toLowerCase())){say('Another loadout already has that name');return}
+  try{
+    if(had&&same)await post('/api/delete',{name:old}); // Windows treats both spellings as one file
+    L.name=name;const j=await post('/api/save',L);L.name=j.name;
+    if(had&&!same&&j.name.toLowerCase()!==old.toLowerCase())await post('/api/delete',{name:old});
+    await loadSaved();renderArsenal();say('Renamed to '+j.name);
+  }catch(e){L.name=old;renderArsenal();say(e.message)}
+};
+$('lname').oninput=()=>L.name=$('lname').value;
+$('builds').onchange=()=>{const b=saved[$('builds').value];$('builds').value='';if(b)try{open_(b)}catch(e){say(e.message)}};
+$('del').onclick=async()=>{if(saved.some(b=>b.name===L.name)&&confirm('Delete saved loadout "'+L.name+'"?')){await post('/api/delete',{name:L.name});await loadSaved();say('Moved to builds/history')}else say('Nothing saved under that name')};
+$('export').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(L,null,1)],{type:'application/json'}));a.download=(L.name||'loadout')+'.json';a.click()};
+$('importb').onclick=()=>$('import').click();
+$('import').onchange=async e=>{try{open_(JSON.parse(await e.target.files[0].text()));say('Imported. Click Save to keep it.')}catch{say('That file is not a build.')}e.target.value=''};
+$('update').onclick=async()=>{say('Checking…');try{const j=await post('/api/update',{});await refresh();renderArsenal();say(j.problems?.length?'Some sources failed: '+j.problems.join('; '):j.updated?'Updated':'Already current')}catch(e){say('Update failed: '+e.message)}};
+$('swapq').oninput=renderSwap;$('swapx').onclick=()=>$('swap').close();
+for(const id of ['custom','notes'])$(id).oninput=()=>{B[id]=$(id).value;renderStats()};
+for(const id of ['cond','statuses','combo'])$(id).oninput=renderStats;
+$('attack').oninput=()=>{B.attack=+$('attack').value;renderStats()};
+$('type').onchange=$('rarity').onchange=$('search').oninput=$('all').onchange=$('sort').onchange=$('polf').onchange=renderList;
+$('pin').onclick=()=>{pins[role]=structuredClone(B);say('Pinned. Change a mod to compare.');renderStats()};
+$('clear').onclick=()=>{if(confirm('Remove all mods and arcanes from this config?')){B.slots.forEach(s=>s.id=null);render()}};
+$('back').onclick=()=>history.back();
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('swap').open&&!$('act').open&&!$('upgrade').hidden)$('back').click()});
+$('polf').replaceChildren(new Option('All polarities',''),...POL.slice(1,-1).map(p=>new Option(p,p)));
+// ---------- archon shards (values from the Warframe wiki) ----------
+// option: [label, regular, tauforged, key]
+const SHARDS={
+  Crimson:['#e0454f','ArchonShardAmar',[['Melee Critical Damage %',25,37.5,'melee-cd'],['Primary Status Chance %',25,37.5,'prim-sc'],['Secondary Critical Chance %',25,37.5,'sec-cc'],['Ability Strength %',10,15,'Ability Strength'],['Ability Duration %',10,15,'Ability Duration']]],
+  Amber:['#e7b93d','ArchonShardNira',[['Max Energy filled on spawn %',30,45],['Health Orb effectiveness %',100,150],['Energy Orb effectiveness %',50,75],['Casting Speed %',25,37.5],['Parkour Velocity %',15,22.5]]],
+  Azure:['#4a9be8','ArchonShardBoreal',[['Health',150,225,'f-Health'],['Shield Capacity',150,225,'f-Shields'],['Max Energy',50,75,'f-Energy'],['Armor',150,225,'f-Armor'],['Health regen per second',5,7.5]]],
+  Topaz:['#ef8a2f','ArchonShardOrange',[['Health per Blast kill',1,2],['Shield regen per Blast kill',5,7.5],['Secondary Crit Chance % per Heat kill (cap 50/75)',1,1.5,'sec-heat'],['Ability Damage % vs Radiation',10,15]]],
+  Violet:['#a46bea','ArchonShardViolet',[['Ability Damage % vs Electricity',10,15],['Primary Electricity Damage %',30,45,'prim-elec'],['Melee Critical Damage % (x2 over 500 energy)',25,37.5,'violet-cd'],['Energy/Health pickup conversion %',20,30]]],
+  Emerald:['#3fc47a','ArchonShardGreen',[['Toxin status damage %',30,45],['Health per Toxin hit',2,3],['Ability Damage % vs Corrosion',10,15],['Max Corrosion stacks',2,3]]]};
+const TAUIMG={ArchonShardAmar:'ArchonShardAmarMythicGlow',ArchonShardNira:'ArchonShardNiraMythicGlow',ArchonShardBoreal:'ArchonShardBorealMythicGlow',ArchonShardOrange:'ArchonShardOrangeMythicGlow',ArchonShardViolet:'ArchonShardVioletMythicGlow',ArchonShardGreen:'ArchonShardMythicGreenGlow'};
+const frameShards=()=>(L.items.frame?.shards||[]).map(x=>x&&SHARDS[x.c]?.[2][x.o]?x:null);
+const shardVal=x=>SHARDS[x.c][2][x.o][x.tau?2:1];
+const shardText=x=>(x.tau?'Tauforged ':'')+x.c+': +'+shardVal(x)+' '+SHARDS[x.c][2][x.o][0];
+function shardPic(x){
+  const d=el('span',null,'gem'+(x?' lit'+(x.tau?' tau':''):''));
+  if(!x)return d;
+  d.style.setProperty('--c',SHARDS[x.c][0]);
+  const base=SHARDS[x.c][1], i=el('img');i.alt='';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();i.src=CDN+(x.tau?TAUIMG[base]:base)+'.png';d.append(i);return d;
+}
+function shardRow(){
+  const all=frameShards(), row=el('div',null,'shards');
+  for(let n=0;n<5;n++){const x=all[n], b=btn('',()=>pickShard(n),'oct');b.title=x?shardText(x):'Empty shard slot';b.append(shardPic(x));row.append(b)}
+  return row;
+}
+function setShard(n,x){const e=L.items.frame;e.shards=Array.from({length:5},(_,i)=>i===n?x:frameShards()[i]||null);closeAct()}
+function pickShard(n){
+  const cur=frameShards()[n];let tau=cur?.tau??false;
+  const colors=()=>{const g=tiles(Object.keys(SHARDS).map(c=>[c,tau?'Tauforged':'Regular',()=>stats(c),shardPic({c,tau,o:0})]));
+    const t=btn(tau?'Tauforged: ON':'Tauforged: OFF',()=>{tau=!tau;colors()},tau?'on':'');
+    screen('Archon Shard '+(n+1),'Pick a color',g,[t,...(cur?[btn('Remove shard',()=>setShard(n,null))]:[]),btn('Cancel',closeAct)])};
+  const stats=c=>{const g=el('div',null,'opts');SHARDS[c][2].forEach((o,i)=>g.append(btn('+'+(tau?o[2]:o[1])+'  '+o[0],()=>setShard(n,{c,o:i,tau}))));
+    screen((tau?'Tauforged ':'')+c+' Shard','Pick its bonus',g,[btn('Back',colors),btn('Cancel',closeAct)])};
+  colors();
+}
+// add the equipped frame's shards to a build's numbers
+function applyShards(build,t,elements,skipped){
+  const flat={}, cond=$('cond').checked, add=(k,v)=>t[k]=(t[k]||0)+v, all=frameShards().filter(Boolean);
+  const wf=build.cat==='Warframes', weapon=['Primary','Secondary','Melee'].includes(build.cat);
+  if(!wf&&!weapon)return flat;
+  for(const x of all){const [label,,,key]=SHARDS[x.c][2][x.o], v=shardVal(x);
+    if(wf){
+      if(key?.startsWith('Ability'))add(key,v);
+      else if(key?.startsWith('f-'))flat[key.slice(2)]=(flat[key.slice(2)]||0)+v;
+      else if(!key)skipped.push(shardText(x));
+    }else if(build.cat==='Melee'){
+      if(key==='melee-cd')add('Critical Damage',v);
+      if(key==='violet-cd'){const e=+(results(L.items.frame.configs[L.items.frame.active]).r.find(r=>r[0]==='Energy')?.[1]||0);add('Critical Damage',e>500?v*2:v)}
+    }else if(build.cat==='Primary'){
+      if(key==='prim-sc')add('Status Chance',v);
+      if(key==='prim-elec'){const pct=v+all.filter(y=>['Crimson','Azure','Violet'].includes(y.c)).length*(x.tau?15:10);add('Electricity',pct);elements.push(['electricity',pct])}
+    }else{
+      if(key==='sec-cc')add('Critical Chance',v);
+      if(key==='sec-heat'){if(cond)add('Critical Chance',x.tau?75:50);else skipped.push(shardText(x))}
+    }
+  }
+  return flat;
+}
+
+// ---------- actions ----------
+const ART={"Omni Forma": "OmegaForma.png", "Orokin Catalyst": "ComponentCatalyst.png", "Orokin Reactor": "ComponentReactor.png", "Umbra Forma": "FormaUmbra.png"};
+const ICON={ // drawn here, shown when a picture cannot load
+  reactor:'<circle cx="32" cy="32" r="26"/><circle cx="32" cy="32" r="12"/><path d="M32 6v14M32 44v14M6 32h14M44 32h14"/>',
+  forma:'<path d="M32 4 56 18v28L32 60 8 46V18Z"/><path d="M22 24l10 18 10-18"/>',
+  swap:'<path d="M12 22h36l-10-10M52 42H16l10 10"/>'};
+function icon(kind,item){
+  const d=el('span',null,'icon');
+  const fallback=()=>d.innerHTML='<svg viewBox="0 0 64 64" fill="none" stroke="#e0c27a" stroke-width="4" aria-hidden="true">'+ICON[kind]+'</svg>';
+  if(!ART[item]){fallback();return d}
+  const i=el('img');i.alt=item;i.referrerPolicy='no-referrer';i.onerror=fallback;i.src=CDN+encodeURIComponent(ART[item]);d.append(i);return d;
+}
+const FORMA={Forma:['madurai','vazarin','naramon','zenurik',''],'Umbra Forma':['umbra'],'Omni Forma':['universal']};
+const isItemReactor=()=>B.cat==='Warframes'||B.cat==='Sentinels'||B.cat==='Pets'?'Reactor':'Catalyst';
+function setPols(pols){ // forma belongs to the item, so every config gets it
+  for(const c of L.items[role].configs)c.slots.forEach((s,i)=>{if(i in pols)s.pol=pols[i]});
+}
+function screen(title,note,body,buttons){
+  $('acttitle').textContent=title;$('actnote').textContent=note;$('actbody').replaceChildren(body);
+  $('actbtns').replaceChildren(...buttons);if(!$('act').open)$('act').showModal();
+}
+const closeAct=()=>$('act').close();
+function tiles(list){const g=el('div',null,'tiles');list.forEach(([name,sub,fn,pict])=>{const b=btn('',fn,'big-tile');if(pict)b.append(pict);b.append(el('b',name),el('small',sub));g.append(b)});return g}
+function actions(){
+    screen('Actions','',tiles([
+    ['Polarization','Apply a forma to one slot',formaPick,icon('forma','Forma')],
+    ['Swap Polarity','Trade the polarity of two slots',swapPol,icon('swap')],
+    ...(adversary(B.item)?[['Valence Override',valenceText(B.valence),valenceScreen,glyph(B.valence?.type||'heat')]]:[])]),[btn('Exit',closeAct)]);
+}
+function formaPick(){
+  const umbra=B.cat==='Warframes'||B.cat==='Melee';
+  screen('Select Forma','',tiles(Object.keys(FORMA).filter(n=>n!=='Umbra Forma'||umbra).map(n=>[n,n==='Forma'?'Madurai, Vazarin, Naramon, Zenurik':n==='Umbra Forma'?'Umbra only. Not aura or exilus.':'Any polarity except Umbra',()=>polarize(n),icon('forma',n)])),[btn('Cancel',actions)]);
+}
+// frames and melee: two slots top centre. guns: exilus sits under the arcane. companions: five across.
+const columns=()=>B.cat==='Sentinels'||B.cat==='Pets'?5:4;
+const sideExilus=s=>s.kind==='Exilus'&&!['Warframes','Melee'].includes(B.cat);
+function gridArea(s,i){
+  const top=B.slots.some(x=>x.kind==='Aura'||x.kind==='Stance'), mods=B.slots.findIndex(x=>x.kind==='Mod'), n=i-mods, c=columns();
+  if(s.kind==='Mod')return (top?2:1)+Math.floor(n/c)+'/'+(n%c+1);
+  if(sideExilus(s))return '2/5';
+  return s.kind==='Exilus'?'1/3':'1/2';
+}
+function slotGrid(pols,picked,onclick){
+  const g=el('div',null,'polgrid');g.style.gridTemplateColumns='repeat('+(B.slots.some(sideExilus)?5:columns())+',1fr)';
+  B.slots.forEach((s,i)=>{if(s.kind==='Arcane')return;const b=btn('',()=>onclick(i),'polslot'+(picked===i?' sel':''));
+    b.style.gridArea=gridArea(s,i);b.append(el('small',s.kind),el('b',polName(pols[i]??s.pol)),el('small',find(s.id)?.name||'Empty'));g.append(b)});
+  return g;
+}
+function polarize(forma){
+  let pick=null, n=0;
+  const opts=i=>FORMA[forma].filter(p=>p!==B.slots[i].pol);
+  const draw=()=>{const apply=btn('Apply',()=>{if(pick===null)return;setPols({[pick]:opts(pick)[n]});L.items[role].forma=(L.items[role].forma||0)+1;closeAct();say(forma+' applied')});apply.disabled=pick===null;
+    screen('Polarize a mod slot','Click a slot. Click it again to cycle polarity. One slot per forma.',
+      slotGrid(pick===null?{}:{[pick]:opts(pick)[n]},pick,i=>{
+        if(forma==='Umbra Forma'&&['Aura','Exilus'].includes(B.slots[i].kind))return;
+        if(!opts(i).length)return;n=i===pick?(n+1)%opts(i).length:0;pick=i;draw()}),[apply,btn('Cancel',formaPick)])};
+  draw();
+}
+function swapPol(){
+  let first=null;const draw=()=>screen('Swap Polarity',first===null?'Click the first slot.':'Now click the slot to swap with.',
+    slotGrid({},first,i=>{if(first===null)first=i;else{if(i!==first)setPols({[first]:B.slots[i].pol,[i]:B.slots[first].pol});first=null}draw()}),[btn('Done',closeAct)]);
+  draw();
+}
+$('actions').onclick=actions;
+$('act').onclose=()=>$('upgrade').hidden?renderArsenal():render();
+// start typing anywhere on the upgrade screen to search mods
+addEventListener('keydown',e=>{
+  if($('upgrade').hidden||$('act').open||e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1||e.key===' ')return;
+  if(!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))$('search').focus();
+});
+$('search').onkeydown=e=>{
+  if(e.key==='Enter')$('list').firstElementChild?.click();
+  if(e.key==='Escape'){e.stopPropagation();e.target.value='';e.target.blur();renderList()}
+};
+(async()=>{await loadData();for(const [r,c,n] of [['frame','Warframes','Mirage Prime'],['primary','Primary','Phenmor'],['secondary','Secondary','Kuva Nukor'],['melee','Melee','Syam']])if(D[c].some(x=>x.name===n))equip(r,c,n);
+  await loadSaved();
+  // the guard entry stops "back" on the first screen from leaving the app and losing unsaved work
+  if(!history.state){history.replaceState({s:'guard'},'');history.pushState({s:'arsenal'},'')}else history.replaceState({s:'arsenal'},'');
+  show('arsenal');renderArsenal()})();
+
+// pause the ambient animations whenever this window isn't the one in use (e.g. while gaming)
+addEventListener('blur',()=>document.documentElement.classList.add('idle'));
+addEventListener('focus',()=>document.documentElement.classList.remove('idle'));

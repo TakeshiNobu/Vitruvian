@@ -1,0 +1,437 @@
+//! The built-in codex: change tracking and page assembly. Local files only.
+use crate::{Res, Store};
+use aho_corasick::AhoCorasick;
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+
+pub const EXTRA_FILES: [&str; 8] = ["Components", "Relics", "Resources", "Enemy", "Gear", "Misc", "Archwing", "Fish"];
+const PATCHES: &str = "https://registry.npmjs.org/@wfcd/patchlogs/latest";
+const RECIPES: &str = "https://registry.npmjs.org/warframe-public-export-plus/latest";
+const DROPS: &str = "https://raw.githubusercontent.com/WFCD/warframe-drop-data/gh-pages/data/";
+const CATEGORIES: [(&str, &str, &[&str]); 7] = [
+    ("warframes", "Warframes", &["Warframes"]),
+    ("weapons", "Weapons", &["Primary", "Secondary", "Melee", "Arch-Gun", "Arch-Melee", "SentinelWeapons"]),
+    ("relics", "Relics & Arcanes", &["Relics", "Arcanes"]),
+    ("companions", "Companions", &["Sentinels", "Pets"]),
+    ("mods", "Mods", &["Mods"]),
+    ("factions", "Factions", &["Enemy"]),
+    ("objects", "Objects", &["Resources", "Gear", "Fish", "Misc", "Archwing"]),
+];
+const WATCH: [&str; 25] = ["health", "shield", "armor", "power", "sprintSpeed", "masteryReq", "description", "passiveDescription",
+    "abilities", "damage", "attacks", "criticalChance", "criticalMultiplier", "procChance", "fireRate",
+    "magazineSize", "reloadTime", "multishot", "disposition", "levelStats", "baseDrain", "drops",
+    "components", "vaulted", "rewards"];
+const WATCH_MORE: [&str; 3] = ["resistances", "buildPrice", "buildTime"];
+
+pub fn text<'a>(v: &'a Value, k: &str) -> &'a str { v.get(k).and_then(Value::as_str).unwrap_or("") }
+fn list(v: &Value) -> &[Value] { v.as_array().map(Vec::as_slice).unwrap_or(&[]) }
+fn field(v: &Value, k: &str) -> Value { v.get(k).cloned().unwrap_or(Value::Null) }
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(), Value::Array(a) => !a.is_empty(), Value::Object(o) => !o.is_empty() }
+}
+fn unique(v: &Value) -> &str { let u = text(v, "uniqueName"); if u.is_empty() { text(v, "name") } else { u } }
+
+fn entry_name(file: &str, x: &Value) -> String {
+    let n = text(x, "name");
+    if file == "Relics" {
+        for s in [" Intact", " Exceptional", " Flawless", " Radiant"] {
+            if let Some(base) = n.strip_suffix(s) { return base.to_string(); }
+        }
+    }
+    n.to_string()
+}
+
+fn refinement(name: &str) -> &str {
+    for s in ["Intact", "Exceptional", "Flawless", "Radiant"] {
+        if name.ends_with(&format!(" {s}")) { return s; }
+    }
+    "Intact"
+}
+
+/// Rows of one data file grouped by page name, in file order.
+fn entries<'a>(file: &str, rows: &'a Value) -> Vec<(String, Vec<&'a Value>)> {
+    let mut at: HashMap<String, usize> = HashMap::new();
+    let mut out: Vec<(String, Vec<&Value>)> = Vec::new();
+    for x in list(rows) {
+        if file != "Relics" && x.get("excludeFromCodex").is_some_and(truthy) { continue; }
+        let n = entry_name(file, x);
+        match at.get(&n) {
+            Some(&i) => out[i].1.push(x),
+            None => { at.insert(n.clone(), out.len()); out.push((n, vec![x])); }
+        }
+    }
+    out
+}
+
+fn components_by_id(rows: &Value) -> HashMap<&str, &Value> {
+    list(rows).iter().map(|c| (text(c, "uniqueName"), c)).collect()
+}
+
+// ---------- side sources ----------
+fn npm(store: &Store, url: &str, wanted: &[&str], seen: Option<&str>) -> Res<(String, Option<Vec<Value>>)> {
+    let meta: Value = serde_json::from_slice(&store.get(url)?)?;
+    let v = text(&meta, "version").to_string();
+    if seen == Some(v.as_str()) { return Ok((v, None)); }
+    let got = store.tarball(&meta, wanted)?;
+    Ok((v, Some(got)))
+}
+
+fn boundary(c: Option<char>) -> bool { !c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-') }
+
+fn index_patches(patches: &Value, names: &[String]) -> Res<Value> {
+    if names.is_empty() { return Ok(json!({})); }
+    let finder = AhoCorasick::new(names)?;
+    let mut sorted: Vec<&Value> = list(patches).iter().collect();
+    sorted.sort_by(|a, b| text(b, "date").cmp(text(a, "date")));
+    let mut out: Map<String, Value> = Map::new();
+    for p in sorted {
+        let mut order: Vec<usize> = Vec::new();
+        let mut hits: HashMap<usize, Vec<String>> = HashMap::new();
+        for part in ["additions", "changes", "fixes"] {
+            for line in text(p, part).split('\n') {
+                let mut found: Vec<(usize, usize, usize)> = finder.find_overlapping_iter(line)
+                    .filter(|m| boundary(line[..m.start()].chars().next_back()) && boundary(line[m.end()..].chars().next()))
+                    .map(|m| (m.start(), m.end(), m.pattern().as_usize())).collect();
+                found.sort_by_key(|&(s, e, _)| (s, std::cmp::Reverse(e)));
+                let mut end = 0;
+                let mut used = HashSet::new(); // a name counts once per line
+                for (s, e, id) in found {
+                    if s < end { continue; }
+                    end = e;
+                    if !used.insert(id) { continue; }
+                    let short: String = line.chars().take(400).collect();
+                    let lines = hits.entry(id).or_insert_with(|| { order.push(id); Vec::new() });
+                    if lines.len() < 6 && !lines.iter().any(|l| l == line) { lines.push(short); }
+                }
+            }
+        }
+        for id in order {
+            let rows = out.entry(names[id].clone()).or_insert_with(|| json!([])).as_array_mut().unwrap();
+            if rows.len() < 30 {
+                let date: String = text(p, "date").chars().take(10).collect();
+                rows.push(json!({"name": field(p, "name"), "url": field(p, "url"), "date": date, "lines": hits[&id]}));
+            }
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+fn all_names(store: &Store) -> Vec<String> {
+    let mut names = HashSet::new();
+    for (_, _, files) in CATEGORIES {
+        for f in files.iter().filter(|f| !matches!(**f, "Relics" | "Misc")) {
+            for x in list(&store.load(f)) {
+                if text(x, "name").chars().count() > 2 { names.insert(text(x, "name").to_string()); }
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
+/// Patch notes, crafting recipes, official drop tables. Each may fail without blocking the rest.
+pub fn side_sources(store: &Store, versions: &mut Map<String, Value>, force: bool) -> Vec<String> {
+    let mut problems = Vec::new();
+    let have = |n: &str| store.has(n) && !force;
+    let seen = |versions: &Map<String, Value>, k: &str, file: &str| {
+        if have(file) { versions.get(k).and_then(Value::as_str).map(String::from) } else { None }
+    };
+
+    let patches = (|| -> Res<String> {
+        let (v, got) = npm(store, PATCHES, &["package/data/patchlogs.json"], seen(versions, "patches", "patches").as_deref())?;
+        if let Some(got) = got {
+            let old = store.load("patches");
+            let new = index_patches(&got[0], &all_names(store))?;
+            if old.as_object().is_some_and(|o| !o.is_empty()) { mark_patches(store, &old, &new)?; }
+            store.save("patches", &new)?;
+        }
+        Ok(v)
+    })();
+    match patches { Ok(v) => { versions.insert("patches".into(), v.into()); } Err(e) => problems.push(format!("patch notes: {e}")) }
+
+    let recipes = (|| -> Res<String> {
+        let (v, got) = npm(store, RECIPES, &["package/ExportRecipes.json"], seen(versions, "recipes", "recipes").as_deref())?;
+        if let Some(got) = got {
+            let mut out = Map::new();
+            for r in got[0].as_object().ok_or("unexpected recipe file")?.values() {
+                let result = text(r, "resultType");
+                if result.is_empty() { continue; }
+                let ing: Vec<Value> = list(&field(r, "ingredients")).iter().map(|i| json!([field(i, "ItemType"), field(i, "ItemCount")])).collect();
+                out.insert(result.into(), json!({"credits": field(r, "buildPrice"), "time": field(r, "buildTime"), "ing": ing}));
+            }
+            store.save("recipes", &Value::Object(out))?;
+        }
+        Ok(v)
+    })();
+    match recipes { Ok(v) => { versions.insert("recipes".into(), v.into()); } Err(e) => problems.push(format!("crafting recipes: {e}")) }
+
+    let drops = (|| -> Res<String> {
+        let info: Value = serde_json::from_slice(&store.get(&format!("{DROPS}info.json"))?)?;
+        let h = info.get("hash").and_then(Value::as_str).ok_or("no hash")?.to_string();
+        if versions.get("drops").and_then(Value::as_str) != Some(h.as_str()) || !have("drops") {
+            let rows: Value = serde_json::from_slice(&store.get(&format!("{DROPS}all.slim.json"))?)?;
+            let mut table: Map<String, Value> = Map::new();
+            for row in list(&rows) {
+                let entry = json!([strip_tags(text(row, "place")), field(row, "chance"), field(row, "rarity")]);
+                let rows = table.entry(text(row, "item").to_string()).or_insert_with(|| json!([])).as_array_mut().unwrap();
+                if !rows.contains(&entry) { rows.push(entry); }
+            }
+            store.save("drops", &Value::Object(table))?;
+        }
+        Ok(h)
+    })();
+    match drops { Ok(v) => { versions.insert("drops".into(), v.into()); } Err(e) => problems.push(format!("drop tables: {e}")) }
+    problems
+}
+
+fn strip_tags(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(a) = rest.find('<') {
+        match rest[a..].find('>') { Some(b) => { out.push_str(&rest[..a]); rest = &rest[a + b + 1..]; } None => break }
+    }
+    out.push_str(rest);
+    out
+}
+
+// ---------- what changed since last time ----------
+fn load_changes(store: &Store) -> Map<String, Value> {
+    match store.load("changes") { Value::Object(o) => o, _ => Map::new() }
+}
+
+fn mark(changes: &mut Map<String, Value>, key: &str, field: Option<&str>, was: Value, new: bool) {
+    let c = changes.entry(key.to_string()).or_insert_with(|| json!({"date": crate::now("%Y-%m-%d"), "new": false, "fields": {}}));
+    if new { c["new"] = true.into(); }
+    if let (Some(f), Some(fields)) = (field, c["fields"].as_object_mut()) { fields.entry(f.to_string()).or_insert(was); }
+}
+
+fn watched(item: &Value, f: &str, components: &HashMap<&str, &Value>) -> Value {
+    let v = field(item, f);
+    let drops = |d: &Value| { let mut a: Vec<String> = list(d).iter().map(|d| json!([field(d, "location"), field(d, "type"), field(d, "chance")]).to_string()).collect(); a.sort(); a };
+    if f == "drops" && truthy(&v) { return json!(drops(&v)); }
+    if f == "components" && truthy(&v) {
+        let mut out: Vec<String> = list(&v).iter().map(|c| {
+            let empty = Value::Null;
+            let comp = components.get(text(c, "uniqueName")).copied().unwrap_or(&empty);
+            let mut d: Vec<String> = list(&field(comp, "drops")).iter().map(|d| json!([field(d, "location"), field(d, "chance")]).to_string()).collect();
+            d.sort();
+            json!([field(c, "uniqueName"), field(c, "itemCount"), d]).to_string()
+        }).collect();
+        out.sort();
+        return json!(out);
+    }
+    v
+}
+
+/// Record differences for one data file. Called before the old file is replaced.
+pub fn diff(store: &Store, name: &str, old: &Value, new: &Value, old_components: &Value, new_components: &Value) -> Res<()> {
+    if list(old).is_empty() || name == "Components" { return Ok(()); }
+    let (oc, nc) = (components_by_id(old_components), components_by_id(new_components));
+    let mut changes = load_changes(store);
+    let before: HashMap<&str, &Value> = list(old).iter().map(|x| (unique(x), x)).collect();
+    for x in list(new) {
+        let key = format!("{name}|{}", entry_name(name, x));
+        let Some(o) = before.get(unique(x)) else { mark(&mut changes, &key, None, Value::Null, true); continue };
+        for f in WATCH.iter().chain(WATCH_MORE.iter()) {
+            let (a, b) = (watched(o, f, &oc), watched(x, f, &nc));
+            if a != b {
+                let was = if a.is_array() || a.is_object() { Value::Null } else { a };
+                mark(&mut changes, &key, Some(f), was, false);
+            }
+        }
+    }
+    store.save("changes", &Value::Object(changes))
+}
+
+fn mark_patches(store: &Store, old: &Value, new: &Value) -> Res<()> {
+    let mut changes = load_changes(store);
+    let mut place: HashMap<String, &str> = HashMap::new();
+    for (_, _, files) in CATEGORIES {
+        for f in files { for x in list(&store.load(f)) { place.entry(text(x, "name").to_string()).or_insert(*f); } }
+    }
+    for (name, rows) in new.as_object().into_iter().flatten() {
+        let before = list(&old[name.as_str()]);
+        let known: HashSet<&str> = before.iter().map(|r| text(r, "name")).collect();
+        let newest = before.iter().map(|r| text(r, "date")).max().unwrap_or("");
+        if let Some(f) = place.get(name) {
+            if list(rows).iter().any(|r| !known.contains(text(r, "name")) && text(r, "date") >= newest) {
+                mark(&mut changes, &format!("{f}|{name}"), Some("patches"), Value::Null, false);
+            }
+        }
+    }
+    store.save("changes", &Value::Object(changes))
+}
+
+pub fn seen(store: &Store, body: &Value) -> Res<Value> {
+    let mut changes = load_changes(store);
+    if body.get("all").is_some_and(truthy) {
+        changes = Map::new();
+    } else {
+        let (key, f) = (text(body, "key"), text(body, "field"));
+        let mut gone = false;
+        if let Some(c) = changes.get_mut(key) {
+            if let Some(fields) = c["fields"].as_object_mut() { fields.shift_remove(f); }
+            if f == "new" { c["new"] = false.into(); }
+            gone = !truthy(&c["fields"]) && !truthy(&c["new"]);
+        }
+        if gone { changes.shift_remove(key); }
+    }
+    store.save("changes", &Value::Object(changes))?;
+    Ok(json!({"ok": true}))
+}
+
+// ---------- pages ----------
+pub fn index(store: &Store) -> Value {
+    let changes = load_changes(store);
+    Value::Array(CATEGORIES.iter().map(|(id, title, files)| {
+        let count: usize = files.iter().map(|f| entries(f, &store.load(f)).len()).sum();
+        let changed = changes.keys().filter(|c| files.contains(&c.split('|').next().unwrap_or(""))).count();
+        json!({"id": id, "title": title, "count": count, "changed": changed})
+    }).collect())
+}
+
+pub fn listing(store: &Store, cat: &str) -> Res<Value> {
+    let (_, _, files) = CATEGORIES.iter().find(|c| c.0 == cat).ok_or("unknown category")?;
+    let changes = load_changes(store);
+    let mut out = Vec::new();
+    for f in files.iter() {
+        let rows = store.load(f);
+        for (name, group) in entries(f, &rows) {
+            let x = group[0];
+            let sub = if truthy(&field(x, "type")) { field(x, "type") } else { json!(f) };
+            out.push(json!({"file": f, "name": name, "sub": sub, "imageName": field(x, "imageName"),
+                "wikiaThumbnail": field(x, "wikiaThumbnail"), "category": field(x, "category"),
+                "mr": field(x, "masteryReq"), "vaulted": field(x, "vaulted"), "changed": changes.contains_key(&format!("{f}|{name}"))}));
+        }
+    }
+    out.sort_by(|a, b| text(a, "name").cmp(text(b, "name")));
+    Ok(Value::Array(out))
+}
+
+fn names_by_id(store: &Store) -> std::sync::Arc<HashMap<String, String>> {
+    let stamp: Vec<_> = EXTRA_FILES.iter().map(|f| store.modified(f)).collect();
+    let mut cache = store.names.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((s, m)) = cache.as_ref() { if *s == stamp { return m.clone(); } }
+    let mut out = HashMap::new();
+    for (_, _, files) in CATEGORIES {
+        for f in files { for x in list(&store.load(f)) { out.insert(text(x, "uniqueName").to_string(), text(x, "name").to_string()); } }
+    }
+    for x in list(&store.load("Components")) { out.entry(text(x, "uniqueName").to_string()).or_insert_with(|| text(x, "name").to_string()); }
+    let m = std::sync::Arc::new(out);
+    *cache = Some((stamp, m.clone()));
+    m
+}
+
+fn pretty(id: &str, names: &HashMap<String, String>) -> String {
+    if let Some(n) = names.get(id) { return n.clone(); }
+    let mut out = String::new();
+    let mut low = false;
+    for c in id.rsplit('/').next().unwrap_or(id).chars() {
+        if low && c.is_ascii_uppercase() { out.push(' '); }
+        low = c.is_ascii_lowercase();
+        out.push(c);
+    }
+    out
+}
+
+fn drop_rows<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<Value> {
+    let mut out: Vec<(f64, Value)> = Vec::new();
+    let mut done = HashSet::new();
+    for d in rows {
+        let c = &d["chance"];
+        let chance = c.as_f64().or_else(|| c.as_str().and_then(|s| s.trim().parse().ok()));
+        let place = ["location", "place", "type"].iter().map(|k| field(d, k)).find(truthy).unwrap_or(Value::Null);
+        let row = json!([place, chance, field(d, "rarity")]);
+        if done.insert(row.to_string()) { out.push((chance.unwrap_or(0.0), row)); }
+    }
+    out.sort_by(|a, b| b.0.total_cmp(&a.0));
+    out.into_iter().map(|r| r.1).collect()
+}
+
+fn table_rows(table: &Value, key: &str) -> Vec<Value> {
+    list(&table[key]).iter().map(|r| json!({"place": r[0], "chance": r[1], "rarity": r[2]})).collect()
+}
+
+fn recipe(id: &str, recipes: &Value, names: &HashMap<String, String>) -> Value {
+    match recipes.get(id) {
+        Some(r) => json!({"credits": r["credits"], "time": r["time"],
+            "ing": list(&r["ing"]).iter().map(|i| json!([pretty(i[0].as_str().unwrap_or(""), names), i[1]])).collect::<Vec<_>>()}),
+        None => Value::Null,
+    }
+}
+
+fn relic_prefix(row: &str) -> Option<&str> {
+    let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '_');
+    let mut it = row.splitn(3, ' ');
+    let (a, b, rest) = (it.next()?, it.next()?, it.next()?);
+    (word(a) && word(b) && rest.starts_with("Relic")).then(|| &row[..a.len() + 1 + b.len()])
+}
+
+pub fn entry(store: &Store, file: &str, name: &str) -> Res<Value> {
+    if !CATEGORIES.iter().any(|c| c.2.contains(&file)) { return Err("unknown page".into()); }
+    let rows = store.load(file);
+    let group = entries(file, &rows).into_iter().find(|e| e.0 == name).ok_or("no such page")?.1;
+    let mut x = group[0].as_object().cloned().ok_or("no such page")?;
+    x.insert("name".into(), name.into());
+    let names = names_by_id(store);
+    let (recipes, table, comp_rows) = (store.load("recipes"), store.load("drops"), store.load("Components"));
+    let components = components_by_id(&comp_rows);
+    let mut parts = Vec::new();
+    for p in list(&x.shift_remove("components").unwrap_or(Value::Null)) {
+        let id = text(p, "uniqueName");
+        let empty = Value::Null;
+        let c = components.get(id).copied().unwrap_or(&empty);
+        let label = if text(c, "name").is_empty() { pretty(id, &names) } else { text(c, "name").to_string() };
+        let full = if label.starts_with(name) { label.clone() } else { format!("{name} {label}") };
+        let is_part = id.contains("/Recipes/");
+        let mut drops = if is_part { drop_rows(list(&c["drops"]).iter()) } else { Vec::new() };
+        if drops.is_empty() && is_part {
+            for key in [format!("{full} Blueprint"), full.clone()] {
+                if table.get(&key).is_some() { drops = drop_rows(table_rows(&table, &key).iter()); break; }
+            }
+        }
+        let count = p.get("itemCount").cloned().unwrap_or(json!(1));
+        let more = drops.len().saturating_sub(60);
+        drops.truncate(60);
+        let made = if label == "Blueprint" || !is_part { Value::Null } else { recipe(id, &recipes, &names) };
+        parts.push(json!({"name": label, "count": count, "drops": drops, "more": more, "recipe": made}));
+    }
+    let own = recipe(x.get("uniqueName").and_then(Value::as_str).unwrap_or(""), &recipes, &names);
+    x.insert("recipe".into(), own);
+    let mut drops = x.shift_remove("drops").unwrap_or(Value::Null);
+    if !truthy(&drops) {
+        let key = if file == "Relics" { format!("{name} Relic") } else { name.to_string() };
+        drops = Value::Array(table_rows(&table, &key));
+    }
+    let mut rows_out = drop_rows(list(&drops).iter());
+    let more = rows_out.len().saturating_sub(80);
+    rows_out.truncate(80);
+    let relics = store.load("Relics");
+    let vaulted: HashSet<String> = list(&relics).iter().filter(|r| truthy(&r["vaulted"])).map(|r| entry_name("Relics", r)).collect();
+    for row in rows_out.iter_mut().chain(parts.iter_mut().flat_map(|p| p["drops"].as_array_mut().into_iter().flatten())) {
+        let place = row[0].as_str().unwrap_or("").to_string();
+        if relic_prefix(&place).is_some_and(|r| vaulted.contains(r)) { row[0] = format!("{place} \u{b7} vaulted").into(); }
+    }
+    x.insert("drops".into(), Value::Array(rows_out));
+    x.insert("dropsMore".into(), more.into());
+    x.insert("parts".into(), Value::Array(parts));
+    if file == "Relics" {
+        let mut rewards: Map<String, Value> = Map::new();
+        for g in &group {
+            let r_name = refinement(text(g, "name"));
+            for r in list(&g["rewards"]) {
+                let row = rewards.entry(text(&r["item"], "name").to_string()).or_insert_with(|| json!({"rarity": field(r, "rarity"), "chance": {}}));
+                row["chance"][r_name] = field(r, "chance");
+            }
+        }
+        x.insert("rewards".into(), Value::Object(rewards));
+        x.insert("vaulted".into(), group.iter().any(|g| truthy(&g["vaulted"])).into());
+    }
+    for k in ["patchlogs", "marketInfo", "locations"] { x.shift_remove(k); }
+    let patches = store.load("patches").get(name).cloned().unwrap_or(json!([]));
+    x.insert("patches".into(), patches);
+    let key = format!("{file}|{name}");
+    x.insert("changes".into(), load_changes(store).get(&key).cloned().unwrap_or(Value::Null));
+    x.insert("extra".into(), store.extras().get(&key).cloned().unwrap_or(Value::Null));
+    Ok(Value::Object(x))
+}
