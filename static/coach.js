@@ -3,7 +3,7 @@
 // Where none of those cover something, the coach says so instead of guessing.
 let coachOn=false, coachEasy=true, coachChip='', coachNow=null, coachTimer;
 try{coachOn=localStorage.getItem('coach')==='on';coachEasy=localStorage.getItem('coacheasy')!=='off'}catch{}
-const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+const coachSave=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 const pct=v=>Math.round(v)+'%', listText=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
 const STAT={STR:'Strength',DUR:'Duration',RNG:'Range',EFF:'Efficiency'};
 const SHORT_KEY={STR:AB_S,DUR:AB_D,RNG:AB_R,EFF:AB_E};
@@ -324,7 +324,7 @@ function drawCoach(){
     c.append(pic(x.mod,'coachthumb'),t,btn(x.out?'Swap':'Add',()=>{const s=B.slots[x.i];s.id=x.mod.uniqueName;s.rank=r;sel=x.i;render()}));return c});
   if(m.utility?.length)cards.push(...m.utility.slice(0,3).map(x=>coachCard('plain',x.name,maxText(x).replace(/\n/g,' '))));
   if(!cards.length)cards.push(coachCard('plain','Nothing clearly better',coachEasy?'No easier mod beats what you have, by the calculator. Turn off the switch below to include late-game mods.':'By the calculator, no single swap beats what you have.'));
-  const easy=el('label',null,'switch'), eb=el('input');eb.type='checkbox';eb.checked=coachEasy;eb.onchange=()=>{coachEasy=eb.checked;remember('coacheasy',coachEasy?'on':'off');drawCoach()};
+  const easy=el('label',null,'switch'), eb=el('input');eb.type='checkbox';eb.checked=coachEasy;eb.onchange=()=>{coachEasy=eb.checked;coachSave('coacheasy',coachEasy?'on':'off');drawCoach()};
   easy.append(el('span'),el('span','Easier mods only: common drops with no drawbacks'),eb,el('i'));
   section('New player recommendation',[...cards,easy,btn('Suggest a full starter build',()=>starterScreen(m),'wide')]);
   section(m.rules.length>1?'Core rules':'Core rule',m.rules.map(([h,t])=>coachCard('plain',h,t)));
@@ -352,7 +352,7 @@ function renderCoach(){
 function setCoach(on){
   // measure, change the layout, then slide the slots and arcanes from where they were
   const moving=[$('slots'),$('arcanes'),$('coachsw')], was=moving.map(x=>x.getBoundingClientRect().left), calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  coachOn=on;remember('coach',on?'on':'off');applyCoach();
+  coachOn=on;coachSave('coach',on?'on':'off');applyCoach();
   if(on)drawCoach();else{coachNow=null;document.querySelectorAll('.ctag').forEach(x=>x.remove());drawChips(null);if(coachChip){coachChip='';renderList()}}
   if(calm)return;
   const ease={duration:320,easing:'cubic-bezier(.2,.7,.2,1)'};
