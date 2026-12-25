@@ -184,7 +184,7 @@ const shardHits=(key,cat)=>({'melee weapon':cat==='Melee','primary weapon':cat==
 const dpsKey=res=>res.r.some(x=>x[0]==='Sustained DPS')?'Sustained DPS':res.r[0][0];
 function weaponScore(b){const r=results(b);return Math.log(Math.max(1,readStat(r,dpsKey(r))))+.1*Math.log(1+readStat(r,'Status chance')/100*(readStat(r,'Multishot')||1))}
 function coachWeapon(b){
-  const res=results(b), none=results(bare(b)), {t}=totals(b), melee=isMelee(b), it=D[b.cat].find(x=>x.name===b.item), hit=melee?'hit':'shot';
+  const res=results(b), none=results(bare(b)), t=b.cat==='SentinelWeapons'?res.calc.t:totals(b).t, melee=isMelee(b), it=D[b.cat].find(x=>x.name===b.item), hit=melee?'hit':'shot';
   const m={kind:'weapon',targets:[],syn:[],rules:[],links:[]}, g=k=>readStat(res,k), g0=k=>readStat(none,k);
   const cc=g('Critical chance'), cm=g('Critical multiplier'), sc=g('Status chance'), ms=g('Multishot')||1, key=dpsKey(res), dps=g(key), dps0=g0(key);
   const critGain=1+cc/100*(cm-1), procs=sc/100*ms, crit=critGain>=2, stat=procs>=1;
@@ -216,7 +216,6 @@ function coachWeapon(b){
   if((t['Critical Chance']||0)>0&&(t['Critical Damage']||0)>0)m.syn.push({head:'Critical chance + critical damage',slots:[],text:'Together they multiply your damage by '+critGain.toFixed(2)+', up from '+(1+cc0/100*(g0('Critical multiplier')-1)).toFixed(2)+' unmodded.'});
   m.rules.push(['Mix, don\'t stack','Bonuses of the same kind add together. Different kinds multiply. One mod each of base damage'+(melee?', attack speed':', multishot')+', crit and element beats three of the same.']);
   m.rules.push(['Order matters','Elements combine in slot order, left to right. Drag the mods around to change what they make.']);
-  if(b.cat==='SentinelWeapons'&&!gunClass())m.rules.push(['Not verified','The game data does not say whether this gun takes rifle, shotgun or pistol mods. Add the first one yourself and suggestions will follow it.']);
   if(isExaltedRole(role))m.rules.push(['Exalted weapon','Your Warframe\'s Ability Strength is not added to these numbers.']);
   m.score=weaponScore;
   m.diff=(from,to)=>{const p=results(from),q=results(to),k=dpsKey(p),x=readStat(p,k),y=readStat(q,k);
@@ -232,13 +231,13 @@ function coachPet(b){
   const res=results(b), none=results(bare(b)), hp=readStat(res,'Effective health'), hp0=readStat(none,'Effective health'), have=new Set(b.slots.map(s=>family(find(s.id)?.name||'')));
   const m={kind:'pet',targets:[],syn:[],rules:[],links:[]};
   m.arche=!b.slots.some(s=>s.id)?'No mods yet':hp0&&hp>=hp0*2?'Survivability companion':'General companion';
-  if(hp0)m.targets.push({state:hp>=hp0*2?'good':'warn',head:'SURVIVABILITY: '+hp.toLocaleString()+' effective health',text:hp>hp0*1.02?(hp/hp0).toFixed(1)+' times an unmodded one. Link mods, which use your Warframe\'s stats, are not counted here.':'No health, shield or armor mods counted yet. A companion that is down does nothing for you.'});
-  else m.targets.push({state:'info',head:'SURVIVABILITY',text:'Base health for this companion is not in the game data, so the coach cannot rate it.'});
+  if(hp0)m.targets.push({state:hp>=hp0*2?'good':'warn',head:'SURVIVABILITY: '+hp.toLocaleString()+' effective health',text:hp>hp0*1.02?(hp/hp0).toFixed(1)+' times an unmodded one'+(b.slots.some(s=>/^Link /.test(find(s.id)?.name||''))?', with what your Warframe passes on through Link mods.':'.'):'No health, shield or armor mods counted yet. A companion that is down does nothing for you.'});
+  else m.targets.push({state:'info',head:'SURVIVABILITY',text:needParts(b)?'Pick its parts above first. Its health, shields and armor come from them.':'Base health for this companion is not in the game data, so the coach cannot rate it.'});
   const links=b.slots.map((s,i)=>({i,s,mod:find(s.id)})).filter(x=>/^Link /.test(x.mod?.name||''));
   m.targets.push(links.length?{state:'good',head:'WARFRAME LINKS: '+links.length,text:links.map(x=>x.mod.name+': '+statsAt(x.mod,x.s.rank).join(' ')).join('. ')+'.'}
-    :{state:'info',head:'WARFRAME LINKS: none',text:'Link mods give the companion a share of your Warframe\'s health, shields or armor, so they suit a tanky frame.'});
-  m.utility=PET_UTILITY.map(n=>MODS.find(x=>x.name===n&&coachFits(x))).filter(x=>x&&!have.has(family(x.name)));
-  m.targets.push({state:'info',head:'ABILITIES AND ATTACK',text:'Companion attack and ability damage are not in the calculator, so the coach does not rank those mods.'});
+    :petKind(item())==='sentinel'?{state:'info',head:'WARFRAME LINKS',text:'Sentinels cannot take Link mods.'}:{state:'info',head:'WARFRAME LINKS: none',text:'Link mods give the companion a share of your Warframe\'s health, shields or armor, so they suit a tanky frame.'});
+  m.utility=PET_UTILITY.map(n=>MODS.find(x=>x.name===n&&fits(x,'Mod'))).filter(x=>x&&!have.has(family(x.name)));
+  m.targets.push({state:'info',head:'ABILITIES AND ATTACK',text:'Its attack is modded on the companion weapon. Damage from its abilities is not in the calculator, so the coach does not rank those mods.'});
   for(const x of links)m.syn.push({head:x.mod.name+' + '+(L.items.frame?build('frame').item:'your Warframe'),slots:[x.i],text:'Grows when you raise the same stat on your Warframe.'});
   m.rules.push(['Keep it alive first','Fill health, shields and armor before utility mods.']);
   m.score=x=>Math.log(Math.max(1,readStat(results(x),'Effective health')));
@@ -250,14 +249,6 @@ function coachPet(b){
 // ---------- suggestions ----------
 // "Easier" mods: ones the game puts in its ordinary drop pool (the data marks those as transmutable) with no drawback line.
 const easyMod=m=>!!m.riven||(m.transmutable===true||m.compatName==='AURA'||PET_UTILITY.includes(m.name))&&!/(^|\n)-[\d.]+%/.test(maxText(m));
-// The mod list is looser than the game for companions and their guns, so the coach only suggests what surely fits.
-const coachFits=m=>{const it=item()||{}, c=m.compatName;
-  if(B.cat==='Sentinels')return ['COMPANION','ROBOTIC','Sentinel'].includes(c);
-  if(B.cat==='Pets')return c==='COMPANION'||c===(it.productCategory==='KubrowPets'?'BEAST':'ROBOTIC')||(B.item||'').endsWith(' '+c)||c===B.item;
-  if(B.cat==='SentinelWeapons'){const known=gunClass();return !!known&&c===known}
-  return true};
-// which kind of mod a companion weapon takes is not in the data: melee ones are clear, guns follow the first mod already on them
-const gunClass=()=>isMelee(B)?'Melee':B.slots.map(s=>find(s.id)?.compatName).find(c=>['Rifle','Shotgun','Pistol'].includes(c));
 const chipTest={Strength:/\+[\d.]+% Ability Strength/,Duration:/\+[\d.]+% Ability Duration/,Range:/\+[\d.]+% Ability Range/,Energy:/\+[\d.]+% (Ability Efficiency|Energy)|to Energy|energy orb/i,
   Survivability:/\+?[\d.]+%? (of )?[^\n]*\b(Health|Shield|Shields|Armor)\b|Damage Reduction/,Damage:/\+[\d.]+% (Melee )?Damage(?! to)/,Critical:/\+[\d.]+% Critical/,Status:/\+[\d.]+% Status/,
   Elements:/\+[\d.]+% (Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Tau)/,Multishot:/\+[\d.]+% Multishot/,'Fire rate':/\+[\d.]+% Fire Rate/,'Attack speed':/\+[\d.]+% Attack Speed/,
@@ -267,11 +258,9 @@ function capacity(b){
   const used=b.slots.reduce((n,s)=>n+Math.max(0,drain(s)),0), cap=(hasReactor(role)?60:30)+builtIn()+b.slots.reduce((n,s)=>n+Math.max(0,-drain(s)),0);
   return cap-used;
 }
-// one copy of a mod per item, and one riven
-const oneOf=m=>m?.riven?'riven':family(m?.name||'');
 function candidates(b,kind,easy=coachEasy){
   const used=new Set(b.slots.map(s=>oneOf(find(s.id))));
-  return [...RIVENS,...MODS].filter(m=>fits(m,kind)&&!used.has(oneOf(m))&&coachFits(m)&&(!easy||easyMod(m))&&!/Only compatible with|cannot be modified/i.test(m.description||''));
+  return [...RIVENS,...MODS].filter(m=>fits(m,kind)&&!used.has(oneOf(m))&&(!easy||easyMod(m))&&!/Only compatible with|cannot be modified/i.test(m.description||''));
 }
 // best mods for one slot, by how far they move the score
 function bestFor(b,i,model,limit){
