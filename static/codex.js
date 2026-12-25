@@ -1,6 +1,6 @@
 // ---------- codex ----------
 let CX={view:'home'}, cxIndex=[], cxTurn=0;
-const cxClean=c=>c&&{view:c.view,cat:c.cat,title:c.title,file:c.file,name:c.name,q:c.q,sort:c.sort,n:c.n,y:c.y};
+const cxClean=c=>c&&{view:c.view,cat:c.cat,title:c.title,file:c.file,name:c.name,q:c.q,g:c.g,sort:c.sort,n:c.n,y:c.y};
 const getJSON=async u=>{const r=await fetch(u),j=await r.json();if(!r.ok)throw Error(j.error);return j};
 const wiki=x=>/^https:\/\/wiki\.warframe\.com\//.test(x.wikiaUrl||'')?x.wikiaUrl:'https://wiki.warframe.com/w/'+encodeURIComponent(x.name.replace(/ /g,'_'));
 const link=(text,url)=>{const a=el('a',text);if(/^https:\/\//.test(url||'')){a.href=url;a.target='_blank';a.rel='noreferrer noopener'}return a};
@@ -10,28 +10,52 @@ async function badge(){try{cxIndex=await getJSON('/api/codex')}catch{return}
   cxNew=cxIndex.reduce((s,c)=>s+c.changed,0);paintNav()}
 async function openCodex(state){
   const turn=++cxTurn;CX={...(state||{view:'home'})};record({s:'codex',cx:cxClean(CX)});show('codex');const body=$('cxbody');
-  $('cxsearch').hidden=$('cxsort').hidden=CX.view!=='list';
+  $('cxsearch').hidden=$('cxsort').hidden=CX.view!=='list';$('cxgroups').hidden=true;
   try{
     if(CX.view==='home'){await badge();if(turn!==cxTurn)return;$('cxtitle').textContent='Codex';
       const g=el('div',null,'tiles cxhome');for(const c of cxIndex){const b=btn('',()=>openCodex({view:'list',cat:c.id,title:c.title}),'big-tile cxtile');
         b.append(codexArt(c.id),el('b',c.title),el('small',c.count+' entries'));if(c.changed)b.append(el('small','\u25cf '+c.changed+' with new information','newtag'));g.append(b)}
       body.replaceChildren(g,btn('Mark everything as seen',async()=>{await post('/api/seen',{all:true});openCodex(CX)}));}
     else if(CX.view==='list'){$('cxtitle').textContent=CX.title;const items=await getJSON('/api/codex?cat='+CX.cat);if(turn!==cxTurn)return;
-      CX.items=items;$('cxsearch').value=CX.q||'';$('cxsort').value=CX.sort||'name';drawList(CX.n);scrollTo(0,CX.y||0)}
+      CX.items=items;if(CX.cat==='relics'){const at=g=>CXGROUPS.relics.indexOf(g);items.sort((a,b)=>at(a.group)-at(b.group)||a.name.localeCompare(b.name,'en',{numeric:true}))}$('cxopen').hidden=$('cxopen').disabled=CX.cat!=='relics';$('cxsearch').value=CX.q||'';$('cxsort').value=CX.sort||'name';drawGroups();drawList(CX.n);scrollTo(0,CX.y||0)}
     else{const page=await getJSON('/api/entry?file='+encodeURIComponent(CX.file)+'&name='+encodeURIComponent(CX.name));if(turn===cxTurn)drawPage(page)}
   }catch(e){body.replaceChildren(el('p','Could not open this page: '+e.message+'. Open About and click "Update game data".','bad'))}
 }
+// Buttons across the top that narrow a list: relic eras, arcane kinds, factions. The game's order, not the alphabet's.
+const CXGROUPS={relics:['Lith','Meso','Neo','Axi','Requiem','Vanguard','Other'],arcanes:['Warframe','Primary','Secondary','Melee','Operator','Amp','Kitgun','Zaw','Other'],
+  factions:['Grineer','Corpus','Corrupted','Infested','Sentient','Narmer','Murmur','Stalker','Techrot','Scaldra','Anarchs','Sump Dazannah','Fornax Drowners','Duviri','Wildlife','Other']};
+const FACTIONART={Grineer:'IconGrineerOn(xWhite).png?28616',Corpus:'IconCorpusOn(xWhite).png?9a680',Corrupted:'IconOrokinOn(xWhite).png?07e7d',Infested:'Infestation(xWhite).svg?f34ff',
+  Sentient:'SentientFactionIcon(xWhite).png?19c23',Narmer:'IconNarmer(xWhite).png?1337d','Murmur':'MurmurIcon(xWhite).png?e4daf',Stalker:'StalkerSigil(SxWhite).png?d3bc8',Techrot:'TechrotIcon(xWhite).png?5b58e',
+  Scaldra:'ScaldraIcon(xWhite).png?55f29',Anarchs:'IconAnarchs(xWhite).png?f3538','Sump Dazannah':'SumpDazannahIcon(xWhite).png?4723f','Fornax Drowners':'IconFornaxDrowners(xWhite).png?f59b7',Duviri:'DuviriIcon.png?f714f',Wildlife:'IconWild(xWhite).png?e17ff'};
+const factionPic=(f,cls='fac')=>{const [name,v]=FACTIONART[f].split('?'), file=encodeURI(name);
+  return pic({imageName:null,wikiaThumbnail:'https://wiki.warframe.com/images/'+(/svg$|^IconFornax/.test(name)?'':'thumb/'+file+'/64px-')+file+'?'+v},cls)};
+// an enemy the wiki has no picture of shows its faction's emblem
+const cxPic=(x,cls)=>x.file==='Enemy'&&!x.wikiaThumbnail&&FACTIONART[x.group]?factionPic(x.group,cls+' emblem'):pic(x,cls);
+function drawGroups(){
+  const n={};for(const x of CX.items)if(x.group)n[x.group]=(n[x.group]||0)+1;
+  const known=CXGROUPS[CX.cat]||[], names=[...known.filter(g=>n[g]),...Object.keys(n).filter(g=>!known.includes(g))];
+  $('cxgroups').hidden=names.length<2;if(names.length<2)return;
+  if(!n[CX.g])CX.g=undefined;
+  $('cxgroups').replaceChildren(...[undefined,...names].map(g=>{
+    const b=btn('',()=>{CX.g=g;for(const c of $('cxgroups').children)c.setAttribute('aria-pressed',c===b);scrollTo(0,0);drawList();keepList()});
+    if(FACTIONART[g])b.append(factionPic(g));b.append(el('span',g||'All'),el('small',g?n[g]:CX.items.length));b.setAttribute('aria-pressed',CX.g===g);return b}));
+}
+// remember where you were in a list, so Back returns to the same filter, search and scroll position
+function keepList(){
+  if($('codex').hidden||CX.view!=='list'||!CX.items)return;
+  Object.assign(CX,{q:$('cxsearch').value,sort:$('cxsort').value,n:CX.shown,y:scrollY});history.replaceState({s:'codex',cx:cxClean(CX)},'');
+}
 function drawList(keep){
   const q=$('cxsearch').value.toLowerCase(), mode=$('cxsort').value;
-  let list=CX.items.filter(x=>(x.name+' '+x.sub).toLowerCase().includes(q));
+  let list=CX.items.filter(x=>(!CX.g||x.group===CX.g)&&(x.name+' '+x.sub).toLowerCase().includes(q));
   if(mode==='mr')list=[...list].sort((a,b)=>(b.mr||0)-(a.mr||0));
   if(mode==='new')list=list.filter(x=>x.changed);
+  if(mode==='open')list=list.filter(x=>!x.vaulted);
   if(mode==='type')list=[...list].sort((a,b)=>String(a.sub).localeCompare(b.sub));
   const g=el('div',null,'cxgrid'), more=el('div',null,'bar');let shown=0;
-  const page=()=>{for(const x of list.slice(shown,shown+200)){const b=btn('',()=>{Object.assign(CX,{q:$('cxsearch').value,sort:$('cxsort').value,n:shown,y:scrollY});history.replaceState({s:'codex',cx:cxClean(CX)},'');
-        openCodex({view:'page',file:x.file,name:x.name})},'tile cxcard');
-      b.append(pic(x,'thumb'),el('b',x.name),el('small',x.sub+(x.vaulted?' \u00b7 vaulted':''),'dim'));if(x.changed)b.append(el('span','\u25cf NEW','newtag corner'));g.append(b)}
-    shown+=200;more.replaceChildren(...(shown<list.length?[btn('Show more ('+(list.length-shown)+')',page)]:[]))};
+  const page=()=>{for(const x of list.slice(shown,shown+200)){const b=btn('',()=>{keepList();openCodex({view:'page',file:x.file,name:x.name})},'tile cxcard');
+      b.append(cxPic(x,'thumb'),el('b',x.name),el('small',x.sub+(x.vaulted?' \u00b7 vaulted':''),'dim'));if(x.changed)b.append(el('span','\u25cf NEW','newtag corner'));g.append(b)}
+    CX.shown=shown+=200;more.replaceChildren(...(shown<list.length?[btn('Show more ('+(list.length-shown)+')',page)]:[]))};
   do page();while(typeof keep==='number'&&shown<keep&&shown<list.length);
   $('cxbody').replaceChildren(el('p',list.length+' entries','dim'),g,more);
 }
@@ -54,7 +78,7 @@ function drawPage(x){
   const head=el('div',null,'cxhead panel'), info=el('div');
   info.append(flag(el('h2',x.name),'new'),el('small',[x.type,x.vaulted?'vaulted':null,x.introduced?.date?'added '+x.introduced.date:null].filter(Boolean).join(' \u00b7 '),'dim'));
   if(x.description)info.append(flag(el('p',clean(x.description)),'description'));
-  info.append(link('Open the wiki page',wiki(x)));head.append(pic(x,'cxart'),info);
+  info.append(link('Open the wiki page',wiki(x)));head.append(cxPic({...x,file:CX.file,group:x.type},'cxart'),info);
   const tabs=el('div',null,'bar'), pane=el('div');
   const overview=()=>{const out=[];
     const stats=[['Health','health'],['Shields','shield'],['Armor','armor'],['Energy','power'],['Sprint speed','sprintSpeed'],['Mastery rank','masteryReq'],['Fire rate / attack speed','fireRate'],['Magazine','magazineSize'],['Reload (s)','reloadTime'],['Multishot','multishot'],['Riven disposition','disposition'],['Base drain','baseDrain']].filter(([,f])=>x[f]!=null);
@@ -67,6 +91,8 @@ function drawPage(x){
     if(x.levelStats)out.push(section('By rank','levelStats',table(['Rank','Effect'],x.levelStats.map((l,i)=>[i,clean((l.stats||[]).join(' \u00b7 '))]))));
     if(x.rewards)out.push(section('Rewards','rewards',table(['Item','Rarity','Intact','Exceptional','Flawless','Radiant'],Object.entries(x.rewards).map(([n,r])=>[n,r.rarity,...['Intact','Exceptional','Flawless','Radiant'].map(k=>r.chance[k]!=null?r.chance[k]+'%':null)]))));
     if(x.resistances?.length)out.push(section('Resistances','resistances',table(['Layer','Amount','Damage modifiers'],x.resistances.map(r=>[r.type,r.amount,(r.affectors||[]).map(a=>a.element+' '+(a.modifier>0?'+':'')+num(a.modifier*100)+'%').join(', ')]))));
+    if(x.planets||x.missions)out.push(section('Where it appears',null,...[['Planets',x.planets],['Missions',x.missions]].filter(r=>r[1]).map(([k,v])=>{const p=el('p');p.append(el('b',k+': '),v.join(', '));return p})));
+    if(x.wikiOnly)out.push(el('p','From the Warframe wiki, checked 2026-12-25. This page does not update by itself. Numbers are base values, before level scaling.','dim'));
     return out};
   const acquisition=()=>{const out=[], e=x.extra;
     if(e){const s=section('Farming guide',null,...e.notes.map(n=>el('p',n)),table(['Component','Source','Drop chance','Expected stages','To craft'],e.parts.map(p=>[p.name,p.where,p.chance,p.stages,p.craft])));
@@ -76,10 +102,12 @@ function drawPage(x){
       if(p.recipe){const c=el('p');c.append(el('b','To craft: '),craftText(p.recipe));s.append(c)}
       s.append(p.drops.length?dropTable(p.drops,p.more):el('p','No drop source listed for this part.','dim'));out.push(s)}
     if(x.drops.length)out.push(CX.file==='Enemy'?section('What it drops','drops',dropTable(x.drops,x.dropsMore,'Item')):section('Drops from','drops',dropTable(x.drops,x.dropsMore)));
-    if(!out.length||(!e&&!x.drops.length&&x.parts.every(p=>!p.drops.length)))out.push(section('Where to get it',null,el('p','The drop data has no source for this. It may come from the market, a quest, a syndicate, a dojo, or be too new for the data. Check the wiki page above.','dim')));
+    if(CX.file==='Enemy'){if(!out.length)out.push(section('What it drops',null,el('p','The drop data lists nothing for this enemy. Check the wiki page above.','dim')))}
+    else if(!out.length||(!e&&!x.drops.length&&x.parts.every(p=>!p.drops.length)))out.push(section('Where to get it',null,el('p','The drop data has no source for this. It may come from the market, a quest, a syndicate, a dojo, or be too new for the data. Check the wiki page above.','dim')));
     return out};
   const patches=()=>x.patches.length?[section('Patch notes that mention '+x.name,'patches',...x.patches.map(p=>{const d=el('div',null,'patch');d.append(link(p.date+'  '+p.name,p.url),...p.lines.map(l=>el('p',l,'dim')));return d}))]:[section('Patch history',null,el('p','No patch notes mention this by name.','dim'))];
   const views={Overview:['description','health','shield','armor','power','abilities','damage','levelStats','rewards',overview],Acquisition:['drops','components',acquisition],'Patch history':['patches',patches]};
+  if(CX.file==='Enemy'){const past=views['Patch history'];views.Drops=views.Acquisition;delete views.Acquisition;delete views['Patch history'];if(!x.wikiOnly)views['Patch history']=past}
   const pick=name=>{CX.tab=name;const fn=views[name].at(-1);pane.replaceChildren(...fn());[...tabs.children].forEach(b=>b.classList.toggle('on',b.dataset.n===name))};
   for(const [name,v] of Object.entries(views)){const fields=v.slice(0,-1), b=btn(name+(ch&&Object.keys(ch.fields).some(f=>fields.includes(f))?' \u25cf':''),()=>pick(name));b.dataset.n=name;tabs.append(b)}
   body.replaceChildren(head,tabs,pane);pick('Overview');scrollTo(0,0);

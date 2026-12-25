@@ -144,7 +144,7 @@ $('uisize').onchange=e=>{try{localStorage.setItem('uisize',e.target.value)}catch
 // ---------- codex section art ----------
 // real item pictures, from the same place as every other picture in the app
 const CXART={warframes:['MesaPrime.png','ExcaliburUmbra.png','RhinoPrime.png'],weapons:['SomaPrime.png','LexPrime.png','NikanaPrime.png'],
-  relics:['RelicLithD.png','RelicAxiD.png','ArcaneProjectionBI.png'],companions:['KavatBreedSmeeta.png','CarrierPrime.png'],
+  relics:['RelicLithD.png','RelicAxiD.png','RelicNeoA.png'],arcanes:['ArcaneProjectionAB.png','ArcaneProjectionBI.png','ArcaneProjectionAC.png'],companions:['KavatBreedSmeeta.png','CarrierPrime.png'],
   mods:['CorruptedPowerForEfficiencyMod.jpg','RifleDamageAmountMod.jpg','AbilityDurationMod.jpg'],
   factions:['BallSpawnerMoa.png','Stalker.png','BallSpawnerCorruptedHeavyGunner.png'],objects:['Kuva.png','OroFusexF.png','GenericComponent.png']};
 function codexArt(id){

@@ -8,10 +8,11 @@ pub const EXTRA_FILES: [&str; 8] = ["Components", "Relics", "Resources", "Enemy"
 const PATCHES: &str = "https://registry.npmjs.org/@wfcd/patchlogs/latest";
 const RECIPES: &str = "https://registry.npmjs.org/warframe-public-export-plus/latest";
 const DROPS: &str = "https://raw.githubusercontent.com/WFCD/warframe-drop-data/gh-pages/data/";
-const CATEGORIES: [(&str, &str, &[&str]); 7] = [
+const CATEGORIES: [(&str, &str, &[&str]); 8] = [
     ("warframes", "Warframes", &["Warframes"]),
     ("weapons", "Weapons", &["Primary", "Secondary", "Melee", "Arch-Gun", "Arch-Melee", "SentinelWeapons"]),
-    ("relics", "Relics & Arcanes", &["Relics", "Arcanes"]),
+    ("relics", "Relics", &["Relics"]),
+    ("arcanes", "Arcanes", &["Arcanes"]),
     ("companions", "Companions", &["Sentinels", "Pets"]),
     ("mods", "Mods", &["Mods"]),
     ("factions", "Factions", &["Enemy"]),
@@ -75,6 +76,63 @@ fn entries<'a>(file: &str, rows: &'a Value) -> Vec<(String, Vec<&'a Value>)> {
         }
     }
     out
+}
+
+// ---------- enemies ----------
+/// Faction, art and whereabouts for every enemy, from the WARFRAME Wiki (see LICENSE-wiki-ability-data.txt). The community
+/// database has broken picture names and none of the newer factions, so rows marked `x` are whole enemies it lacks.
+const ENEMIES: &str = include_str!("enemies.json");
+const FACTIONS: [(&str, &str); 16] = [("grineer", "Grineer"), ("corpus", "Corpus"), ("infested", "Infested"), ("corrupted", "Corrupted"),
+    ("sentient", "Sentient"), ("narmer", "Narmer"), ("murmur", "Murmur"), ("stalker", "Stalker"), ("techrot", "Techrot"),
+    ("scaldra", "Scaldra"), ("anarchs", "Anarchs"), ("sump", "Sump Dazannah"), ("drowners", "Fornax Drowners"), ("duviri", "Duviri"),
+    ("wildlife", "Wildlife"), ("other", "Other")];
+
+/// A picture on the wiki, no wider than `px` when the original is bigger.
+fn wiki_art(e: &Value, px: u32) -> Value {
+    let i = text(e, "i");
+    if i.is_empty() { return Value::Null; }
+    let file = i.split('?').next().unwrap_or(i);
+    let path = if e["w"] == 1 { format!("thumb/{file}/{px}px-{i}") } else { i.to_string() };
+    format!("https://wiki.warframe.com/images/{path}").into()
+}
+
+fn with_wiki(downloaded: Value, px: u32) -> Value {
+    let wiki: Value = serde_json::from_str(ENEMIES).unwrap_or(Value::Null);
+    let known: HashMap<&str, &Value> = list(&wiki).iter().map(|e| (text(e, "n"), e)).collect();
+    let dress = |x: &mut Value, e: &Value| {
+        x["type"] = FACTIONS.iter().find(|f| f.0 == text(e, "f")).map_or("Other", |f| f.1).into();
+        let art = wiki_art(e, px);
+        if !art.is_null() { x["wikiaThumbnail"] = art; x["imageName"] = Value::Null; }
+        for (from, to) in [("p", "planets"), ("m", "missions")] { if truthy(&e[from]) { x[to] = e[from].clone(); } }
+    };
+    let mut rows = match downloaded { Value::Array(a) => a, _ => Vec::new() };
+    let have: HashSet<String> = rows.iter().map(|x| text(x, "name").to_lowercase()).collect();
+    for x in &mut rows { if let Some(e) = known.get(text(x, "name")) { dress(x, e); } }
+    for e in list(&wiki).iter().filter(|e| e["x"] == 1 && !have.contains(&text(e, "n").to_lowercase())) {
+        let mut x = json!({"name": e["n"], "category": "Enemy", "wikiOnly": true});
+        for (from, to) in [("d", "description"), ("h", "health"), ("s", "shield"), ("a", "armor")] { if truthy(&e[from]) { x[to] = e[from].clone(); } }
+        if truthy(&e["l"]) { x["wikiaUrl"] = format!("https://wiki.warframe.com/w/{}", text(e, "l")).into(); }
+        dress(&mut x, e);
+        rows.push(x);
+    }
+    Value::Array(rows)
+}
+
+/// One data file as the codex shows it.
+fn rows(store: &Store, file: &str, px: u32) -> Value {
+    let found = store.load(file);
+    if file == "Enemy" && truthy(&found) { with_wiki(found, px) } else { found }
+}
+
+/// The filter button an entry sits under, for the categories that have them.
+fn group(file: &str, x: &Value) -> Value {
+    let first = text(x, "name").split(' ').next().unwrap_or("");
+    match file {
+        "Enemy" => field(x, "type"),
+        "Relics" => if ["Lith", "Meso", "Neo", "Axi", "Requiem", "Vanguard"].contains(&first) { first.into() } else { "Other".into() },
+        "Arcanes" => match text(x, "type") { "Bow Arcane" | "Shotgun Arcane" => "Primary".into(), "Arcane" | "" => "Other".into(), t => t.trim_end_matches(" Arcane").into() },
+        _ => Value::Null,
+    }
 }
 
 fn components_by_id(rows: &Value) -> HashMap<&str, &Value> {
@@ -312,24 +370,30 @@ pub fn seen(store: &Store, body: &Value) -> Res<Value> {
 pub fn index(store: &Store) -> Value {
     let changes = load_changes(store);
     Value::Array(CATEGORIES.iter().map(|(id, title, files)| {
-        let count: usize = files.iter().map(|f| entries(f, &store.load(f)).len()).sum();
+        let count: usize = files.iter().map(|f| entries(f, &rows(store, f, 200)).len()).sum();
         let changed = changes.keys().filter(|c| files.contains(&c.split('|').next().unwrap_or(""))).count();
         json!({"id": id, "title": title, "count": count, "changed": changed})
     }).collect())
 }
 
+/// Every entry of one category, or of the whole codex for `all`, which is what the search box looks through.
 pub fn listing(store: &Store, cat: &str) -> Res<Value> {
-    let (_, _, files) = CATEGORIES.iter().find(|c| c.0 == cat).ok_or("unknown category")?;
+    let wanted: Vec<_> = CATEGORIES.iter().filter(|c| cat == "all" || c.0 == cat).collect();
+    if wanted.is_empty() { return Err("unknown category".into()); }
     let changes = load_changes(store);
     let mut out = Vec::new();
-    for f in files.iter() {
-        let rows = store.load(f);
-        for (name, group) in entries(f, &rows) {
-            let x = group[0];
-            let sub = if truthy(&field(x, "type")) { field(x, "type") } else { json!(f) };
-            out.push(json!({"file": f, "name": name, "sub": sub, "imageName": field(x, "imageName"),
-                "wikiaThumbnail": field(x, "wikiaThumbnail"), "category": field(x, "category"),
-                "mr": field(x, "masteryReq"), "vaulted": field(x, "vaulted"), "changed": changes.contains_key(&format!("{f}|{name}"))}));
+    for (_, title, files) in wanted {
+        for f in files.iter() {
+            let rows = rows(store, f, 200);
+            for (name, same) in entries(f, &rows) {
+                let x = same[0];
+                let sub = if truthy(&x["type"]) { field(x, "type") } else { json!(f) };
+                let mut card = json!({"file": f, "name": name, "sub": sub, "in": title, "imageName": x["imageName"],
+                    "wikiaThumbnail": x["wikiaThumbnail"], "category": x["category"], "group": group(f, x),
+                    "mr": x["masteryReq"], "vaulted": x["vaulted"], "changed": changes.contains_key(&format!("{f}|{name}"))});
+                if let Some(o) = card.as_object_mut() { o.retain(|_, v| !v.is_null()); }
+                out.push(card);
+            }
         }
     }
     out.sort_by(|a, b| text(a, "name").cmp(text(b, "name")));
@@ -397,7 +461,7 @@ fn relic_prefix(row: &str) -> Option<&str> {
 
 pub fn entry(store: &Store, file: &str, name: &str) -> Res<Value> {
     if !CATEGORIES.iter().any(|c| c.2.contains(&file)) { return Err("unknown page".into()); }
-    let rows = store.load(file);
+    let rows = rows(store, file, 320);
     let group = entries(file, &rows).into_iter().find(|e| e.0 == name).ok_or("no such page")?.1;
     let mut x = group[0].as_object().cloned().ok_or("no such page")?;
     x.insert("name".into(), name.into());
@@ -466,7 +530,7 @@ pub fn entry(store: &Store, file: &str, name: &str) -> Res<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{entries, stances, unreleased};
+    use super::{entries, group, list, stances, text, unreleased, with_wiki, ENEMIES, FACTIONS};
     use serde_json::json;
 
     #[test]
@@ -477,6 +541,27 @@ mod tests {
         assert!(unreleased("Arcanes", &liquid) && unreleased("Mods", &json!({"name": "Primed Streamline", "wikiAvailable": true})));
         assert!(!unreleased("Mods", &hidden_but_real) && !unreleased("Mods", &old_event) && !unreleased("Resources", &liquid));
         assert_eq!(entries("Arcanes", &json!([liquid, hidden_but_real])).len(), 1);
+    }
+
+    #[test]
+    fn enemies_get_a_faction_and_art() {
+        let wiki: serde_json::Value = serde_json::from_str(ENEMIES).unwrap();
+        assert!(list(&wiki).iter().all(|e| FACTIONS.iter().any(|f| f.0 == text(e, "f"))));
+        let rows = with_wiki(json!([{"name": "Lancer", "type": "Rifle", "imageName": "lancer.png", "health": 1}, {"name": "Not On The Wiki", "type": "Grineer"}]), 200);
+        let find = |n: &str| list(&rows).iter().find(|x| x["name"] == n).unwrap();
+        assert_eq!((text(find("Lancer"), "type"), &find("Lancer")["health"]), ("Grineer", &json!(1)));
+        assert!(text(find("Lancer"), "wikiaThumbnail").starts_with("https://wiki.warframe.com/images/") && find("Lancer")["imageName"].is_null());
+        assert_eq!(text(find("Not On The Wiki"), "type"), "Grineer");
+        assert_eq!(group("Enemy", find("Scaldra Eradicator")), "Scaldra"); // a faction the download does not have
+        assert_eq!(list(&rows).iter().filter(|x| x["name"] == "Lancer").count(), 1);
+    }
+
+    #[test]
+    fn filter_buttons_for_relics_and_arcanes() {
+        assert_eq!(group("Relics", &json!({"name": "Axi A1 Intact"})), "Axi");
+        assert_eq!(group("Relics", &json!({"name": "Void Relic"})), "Other");
+        assert_eq!(group("Arcanes", &json!({"name": "Shotgun Vendetta", "type": "Shotgun Arcane"})), "Primary");
+        assert_eq!(group("Arcanes", &json!({"name": "Arcane Energize", "type": "Warframe Arcane"})), "Warframe");
     }
 
     #[test]

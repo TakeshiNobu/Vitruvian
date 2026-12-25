@@ -649,7 +649,7 @@ async function loadData(){
     data=await grab('/api/data')}
   D=data;HELM=helm;STATS=stats;EVOS=evos.weapons; // swapped in together, so nothing is drawn from half-loaded data
   prep();$('ver').textContent='Data '+(D.version||'missing')}
-async function refresh(){await loadData();if(typeof badge==='function')badge()}
+async function refresh(){await loadData();if(typeof findReset==='function')findReset();if(typeof badge==='function')badge()}
 async function loadSaved(){saved=await(await fetch('/api/builds')).json();await loadRivens();$('builds').replaceChildren(new Option('Load saved…',''),...saved.map((b,i)=>new Option(b.name,i)))}
 const okBuild=b=>b&&CATS.includes(b.cat)&&Array.isArray(b.slots)&&typeof b.custom==='string'&&D[b.cat].some(x=>x.name===b.item);
 function open_(data){
