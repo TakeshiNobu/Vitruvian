@@ -69,17 +69,17 @@ dialog{width:min(1000px,94vw);height:85vh;background:#0f1622;color:var(--t);bord
 section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align:left;color:var(--t);vertical-align:top}table.cxt th{color:var(--gold);border-bottom:1px solid var(--gold);padding:4px 6px}
 .abil{display:flex;gap:12px;margin:8px 0}.abimg{width:56px;height:56px;object-fit:contain;flex:none}.abil p{margin:2px 0}.patch{margin-bottom:14px}.patch p{margin:2px 0 2px 12px}a{color:var(--hi)}
 .fresh{background:rgba(95,211,232,.18)!important;box-shadow:0 0 0 2px var(--hi);transition:background .4s,box-shadow .4s}
-</style><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/news.css">
+</style><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/news.css"><link rel="stylesheet" href="/incarnon.css">
 <header id="nav"><span id="navleft"></span><nav id="navtabs" aria-label="Pages"></nav><div id="navright"><button id="bell" hidden aria-expanded="false" aria-controls="notices"></button><div id="notices" hidden></div></div></header>
 <div id="arsenal">
-  <div class="wrap"><div id="gear"><div class="bar"><h1>Arsenal</h1></div><div id="tabs"></div><div id="cards"></div>
+  <div class="wrap"><div id="gear"><div class="bar"><h1>Arsenal</h1></div><div id="tabs"></div><div id="cards"></div><div id="evos" role="group" aria-label="Incarnon evolutions" hidden></div>
     <div id="loadout" role="group" aria-label="Loadout"><span id="lname"></span><button id="save">Save</button><select id="builds" aria-label="Load a saved loadout"></select><button id="rename">Rename</button><button id="del">Delete</button><button id="export">Export</button><button id="importb">Import</button><input type="file" id="import" accept=".json" hidden></div></div><div id="stage"><div id="rings" aria-hidden="true"></div><div id="model"></div></div><div id="preview"></div></div>
 </div>
 <div id="upgrade" hidden>
   <div class="bar"><h1 id="title"></h1><span class="grow"></span><span id="configs"></span><span class="grow"></span><button id="pin">Pin to compare</button><button id="clear">Remove all</button><button id="save2">Save</button><button id="back">Back</button></div>
   <div class="up">
     <div id="stats" class="panel"><div id="abilities" hidden></div><div id="cap"><h3>Capacity <span id="captext"></span></h3><div class="track"><div id="capbar"></div></div></div>
-      <div id="formas"></div><div id="formacount"></div><div id="valence" hidden></div>
+      <div id="formas"></div><div id="formacount"></div><div id="valence" hidden></div><div id="evochip" hidden></div>
       <label id="attackrow">Attack <select id="attack"></select></label>
       <label><input type="checkbox" id="cond"> Conditional bonuses at max</label>
       <label id="statuslab">Statuses on target <input type="number" class="num" id="statuses" value="0" min="0" max="10"></label>
@@ -92,6 +92,10 @@ section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align
     <aside id="coach" class="panel" aria-label="Modding coach" hidden><div class="coachhead"><div><h2>Modding coach</h2><small id="coachsub" class="dim"></small></div><button id="coachx" aria-label="Close the modding coach">&#10005;</button></div><div id="coachbody"></div></aside>
     <div id="collection"><div class="bar" style="padding:0 0 8px"><h3 id="picktitle"></h3><span id="coachchips" hidden></span><span class="grow"></span><input type="search" id="search" placeholder="Search..."><select id="type" aria-label="Mod type"><option value="">Type: selected slot</option><option value="Mod">Mods</option><option value="Aura">Aura mods</option><option value="Exilus">Exilus mods</option><option value="Stance">Stance mods</option></select><select id="rarity" aria-label="Rarity"><option value="">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Legendary</option><option>Riven</option></select><select id="polf"></select><select id="sort"><option value="name">Sort: name</option><option value="drain">Sort: drain</option><option value="rank">Sort: rank</option><option value="prime">Show: Prime only</option></select><label><input type="checkbox" id="all"> Show all</label><button id="rivens">RIVENS</button><button id="actions">ACTIONS</button></div><div id="list"></div></div>
   </div>
+</div>
+<div id="incarnon" hidden>
+  <div class="bar"><h1 id="evotitle"></h1><span class="grow"></span><span id="evogenesis"></span><button id="evomods">Mods</button><button id="evoback">Back</button></div>
+  <div class="evowrap"><div id="evostage"></div><aside id="evoside"><div id="evoring"></div><div id="evostats" class="panel"></div></aside></div>
 </div>
 <div id="codex" hidden>
   <div class="bar"><button id="cxback">Back</button><h1 id="cxtitle">Codex</h1><span class="grow"></span><input type="search" id="cxsearch" placeholder="Search..."><select id="cxsort"><option value="name">Sort: name</option><option value="mr">Sort: mastery rank</option><option value="type">Sort: type</option><option value="new">Show: new only</option></select></div>
@@ -109,7 +113,7 @@ section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align
   <label><input type="checkbox" id="motionon"> Play animations, even if Windows has its own animation effects turned off</label>
   <label><input type="checkbox" id="ringson"> Spin the rings behind the frame on the Arsenal screen</label>
   <label><input type="checkbox" id="defeed"> Read live info from Digital Extremes' public feed (warframestat.us is the backup)</label>
-  <h3>What it touches</h3><p class="dim">Only its own folder, plus downloads of community game data, live info from Digital Extremes' public feed (no login, nothing about you) or warframestat.us, patch notes and news pictures from warframe.com when you open News, and a check of GitHub for a newer version of this app when it opens and every few hours after. It installs one only when you say so. It never reads, launches or changes Warframe.</p><p class="dim">An unofficial fan project, not affiliated with Digital Extremes.</p><p class="dim">Ability formulas, Final Verse descriptions and status effect values: WARFRAME Wiki (wiki.warframe.com), CC BY-NC-SA 3.0, reduced from modules Maximization/data and Ability/data and the Status Effect and damage type pages. Non-commercial use.</p></div></dialog>
+  <h3>What it touches</h3><p class="dim">Only its own folder, plus downloads of community game data, live info from Digital Extremes' public feed (no login, nothing about you) or warframestat.us, patch notes and news pictures from warframe.com when you open News, and a check of GitHub for a newer version of this app when it opens and every few hours after. It installs one only when you say so. It never reads, launches or changes Warframe.</p><p class="dim">An unofficial fan project, not affiliated with Digital Extremes.</p><p class="dim">Ability formulas, Final Verse descriptions, status effect values and Incarnon evolutions: WARFRAME Wiki (wiki.warframe.com), CC BY-NC-SA 3.0, reduced from modules Maximization/data and Ability/data the Status Effect and damage type pages, and the Incarnon weapon and Incarnon Genesis pages. Non-commercial use.</p></div></dialog>
 <dialog id="menu" aria-label="Menu"><div id="menugrid"></div></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="ticker" hidden aria-label="Live ticker"><div id="tickrun"></div></div>
@@ -120,4 +124,4 @@ section.panel{margin:10px 0;overflow-x:auto}table.cxt td,table.cxt th{text-align
 <dialog id="synth" aria-labelledby="synthtitle"><button id="synthx" aria-label="Close">&#10005;</button><header><h2 id="synthtitle">Status Combinations &amp; Tau Synthesis</h2><p><kbd>Esc</kbd> Close &nbsp;&#8226;&nbsp; <span id="synthsub"></span></p></header>
   <div class="synthgrid"><div><div id="synthbody"></div><p id="synthline" role="status"></p></div><aside id="synthinfo" aria-label="Selected status"></aside></div></dialog>
 <div id="status" role="status" style="position:fixed;bottom:8px;right:16px;color:var(--gold)"></div>
-<script src="/stats.js"></script><script src="/abilities.js"></script><script src="/app.js"></script><script src="/rivens.js"></script><script src="/status.js"></script><script src="/codex.js"></script><script src="/news.js"></script><script src="/pages.js"></script><script src="/coach.js"></script><script src="/meta.js"></script><script src="/shell.js"></script>
+<script src="/stats.js"></script><script src="/abilities.js"></script><script src="/app.js"></script><script src="/incarnon.js"></script><script src="/rivens.js"></script><script src="/status.js"></script><script src="/codex.js"></script><script src="/news.js"></script><script src="/pages.js"></script><script src="/coach.js"></script><script src="/meta.js"></script><script src="/shell.js"></script>
