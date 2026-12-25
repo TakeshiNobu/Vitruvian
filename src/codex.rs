@@ -152,6 +152,23 @@ fn stances(weapons: &Value, upgrades: &Value) -> Value {
     Value::Object(out)
 }
 
+/// Which mods go on which companion weapon, the way the game decides it: a mod names the weapon class it is for, and may need or refuse certain tags.
+/// `weapons` holds each weapon's line of classes and its tags, `mods` each mod's class, needed tags and refused tags.
+fn companion_fits(weapons: &Value, upgrades: &Value, virtuals: &Value) -> Value {
+    let parent = |id: &str| [weapons, virtuals].iter().find_map(|v| v.get(id)?.get("parentName")?.as_str());
+    let (mut out, mut classes) = (Map::new(), HashSet::new());
+    for (id, w) in weapons.as_object().into_iter().flatten().filter(|(_, w)| text(w, "productCategory") == "SentinelWeapons") {
+        let mut line = vec![id.as_str()];
+        while let Some(up) = parent(line[line.len() - 1]).filter(|p| !line.contains(p)) { line.push(up); }
+        classes.extend(line.iter().copied());
+        out.insert(id.clone(), json!({"up": line, "tags": list(&w["compatibilityTags"])}));
+    }
+    let mods: Map<String, Value> = upgrades.as_object().into_iter().flatten()
+        .filter(|(_, u)| text(u, "type") != "STANCE" && classes.contains(text(u, "compat")))
+        .map(|(id, u)| (id.clone(), json!([text(u, "compat"), list(&u["compatibilityTags"]), list(&u["incompatibilityTags"])]))).collect();
+    json!({"weapons": out, "mods": mods})
+}
+
 // ---------- side sources ----------
 fn npm(store: &Store, url: &str, wanted: &[&str], seen: Option<&str>) -> Res<(String, Option<Vec<Value>>)> {
     let meta: Value = serde_json::from_slice(&store.get(url)?)?;
@@ -234,10 +251,11 @@ pub fn side_sources(store: &Store, versions: &mut Map<String, Value>, force: boo
     match patches { Ok(v) => { versions.insert("patches".into(), v.into()); } Err(e) => problems.push(format!("patch notes: {e}")) }
 
     let recipes = (|| -> Res<String> {
-        let had = if store.has("stances") { seen(versions, "recipes", "recipes") } else { None };
-        let (v, got) = npm(store, RECIPES, &["package/ExportRecipes.json", "package/ExportWeapons.json", "package/ExportUpgrades.json"], had.as_deref())?;
+        let had = if store.has("stances") && store.has("fits") { seen(versions, "recipes", "recipes") } else { None };
+        let (v, got) = npm(store, RECIPES, &["package/ExportRecipes.json", "package/ExportWeapons.json", "package/ExportUpgrades.json", "package/ExportVirtuals.json"], had.as_deref())?;
         if let Some(got) = got {
             store.save("stances", &stances(&got[1], &got[2]))?;
+            store.save("fits", &companion_fits(&got[1], &got[2], &got[3]))?;
             let mut out = Map::new();
             for r in got[0].as_object().ok_or("unexpected recipe file")?.values() {
                 let result = text(r, "resultType");
@@ -530,7 +548,7 @@ pub fn entry(store: &Store, file: &str, name: &str) -> Res<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{entries, group, list, stances, text, unreleased, with_wiki, ENEMIES, FACTIONS};
+    use super::{companion_fits, entries, group, list, stances, text, unreleased, with_wiki, ENEMIES, FACTIONS};
     use serde_json::json;
 
     #[test]
@@ -569,5 +587,16 @@ mod tests {
         let got = stances(&json!({"/Syam": {"compatibilityTags": ["NIKANAS_STANCE", "OTHER"]}, "/Gun": {"compatibilityTags": ["AOE"]}}),
             &json!({"/Blind": {"type": "STANCE", "compatibilityTags": ["NIKANAS_STANCE"]}, "/Mod": {"type": "MELEE", "compatibilityTags": ["AOE"]}}));
         assert_eq!(got, json!({"/Blind": ["NIKANAS_STANCE"], "/Syam": ["NIKANAS_STANCE"]}));
+    }
+
+    #[test]
+    fn companion_weapons_take_mods_by_class_and_tag() {
+        let weapons = json!({"/Helstrum": {"productCategory": "SentinelWeapons", "parentName": "/Assault", "compatibilityTags": ["AOE"]},
+            "/Assault": {"parentName": "/Rifle"}, "/Braton": {"productCategory": "LongGuns", "parentName": "/Assault"}});
+        let mods = json!({"/HunterTrack": {"compat": "/Rifle"}, "/Serration": {"compat": "/Assault", "incompatibilityTags": ["AOE"]},
+            "/Pistol": {"compat": "/Pistols"}, "/Stance": {"type": "STANCE", "compat": "/Rifle"}});
+        let got = companion_fits(&weapons, &mods, &json!({"/Rifle": {"parentName": "/Gun"}, "/Gun": {}}));
+        assert_eq!(got, json!({"weapons": {"/Helstrum": {"up": ["/Helstrum", "/Assault", "/Rifle", "/Gun"], "tags": ["AOE"]}},
+            "mods": {"/HunterTrack": ["/Rifle", [], []], "/Serration": ["/Assault", [], ["AOE"]]}}));
     }
 }
