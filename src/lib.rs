@@ -28,6 +28,16 @@ include!("assets.rs");
 pub fn now(fmt: &str) -> String { chrono::Local::now().format(fmt).to_string() }
 fn epoch() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0) }
 
+/// How much to enlarge the page for a window of this size (in Windows' own scaled units).
+/// The layout is drawn for about 1700 x 960; bigger windows get bigger text and controls, not more empty space.
+/// `size` is the choice on the About page. Never leaves less than 1010 units of width, where the narrow layout starts.
+pub fn ui_scale(width: f64, height: f64, size: f64) -> f64 {
+    let size = if size.is_finite() { size.clamp(0.5, 2.0) } else { 1.0 };
+    let auto = (width / 1700.0).min(height / 960.0).clamp(1.0, 3.0);
+    let room = (width / 1010.0).max(1.0);
+    ((auto * size).min(room) * 20.0 + 1e-6).floor() / 20.0
+}
+
 pub struct Reply { pub code: u16, pub kind: &'static str, pub body: Vec<u8> }
 fn reply(code: u16, v: &Value) -> Reply { Reply { code, kind: "application/json", body: v.to_string().into_bytes() } }
 
@@ -188,14 +198,6 @@ impl Store {
         Ok(json!({"updated": updated, "version": v, "problems": problems}))
     }
 
-    /// Daily update check, run in the background at start-up.
-    pub fn auto(&self) {
-        let v = self.version();
-        if epoch() - v["checked"].as_f64().unwrap_or(0.0) > 86400.0 || !v["codex"].as_bool().unwrap_or(false) {
-            if let Err(e) = self.update(false) { eprintln!("Update check skipped: {e}"); }
-        }
-    }
-
     fn builds(&self) -> Value {
         let mut paths: Vec<PathBuf> = std::fs::read_dir(self.root.join("builds")).into_iter().flatten()
             .filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
@@ -299,4 +301,20 @@ fn params(query: &str) -> HashMap<String, String> {
         String::from_utf8_lossy(&out).into_owned()
     };
     query.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (decode(k), decode(v))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ui_scale;
+
+    #[test]
+    fn page_grows_with_the_window() {
+        assert_eq!(ui_scale(1600.0, 960.0, 1.0), 1.0); // the starting window
+        assert_eq!(ui_scale(900.0, 600.0, 1.0), 1.0); // the smallest window
+        assert_eq!(ui_scale(1920.0, 1010.0, 1.0), 1.05);
+        assert_eq!(ui_scale(3440.0, 1367.0, 1.0), 1.4); // maximised ultrawide: height decides
+        assert_eq!(ui_scale(3440.0, 1367.0, 1.3), 1.85);
+        assert_eq!(ui_scale(1200.0, 900.0, 1.3), 1.15); // stays out of the narrow layout
+        assert_eq!(ui_scale(1600.0, 960.0, f64::NAN), 1.0);
+    }
 }

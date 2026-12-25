@@ -208,6 +208,7 @@ function record(state){if(!restoring&&history.state&&pageKey(history.state)!==pa
 const SCREENS=['arsenal','upgrade','codex','live','news','chart'];
 const show=id=>{for(const s of SCREENS)$(s).hidden=s!==id;
   if(id==='arsenal')record({s:'arsenal'});
+  paintNav();
   const e=$(id);e.classList.remove('enter');void e.offsetWidth;e.classList.add('enter');clearTimeout(e.t);e.t=setTimeout(()=>e.classList.remove('enter'),1000)};
 function restore(state){
   restoring=true;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
@@ -278,7 +279,7 @@ function syncExalted(){
 }
 function renderArsenal(){
   syncExalted();
-  $('lname').value=L.name;
+  paintName();
   $('tabs').replaceChildren(...Object.keys(TABS).map(t=>btn(t,()=>{tab=t;hover=TABS[t][0];renderArsenal()},t===tab?'on':'')));
   $('cards').replaceChildren(...TABS[tab].map(r=>{
     const b=build(r), c=el('div',null,'card'+(r===hover?' on':''));
@@ -293,7 +294,7 @@ function renderArsenal(){
   preview();
 }
 function preview(){
-  const b=build(hover), P=$('preview'), S=$('stage'); P.replaceChildren(); S.replaceChildren(); if(!b)return;
+  const b=build(hover), P=$('preview'), S=$('model'); P.replaceChildren(); S.replaceChildren(); if(!b)return;
   role=hover;B=b;
   const it=item(), e=L.items[role];
   S.append(pic(it,'model'));
@@ -546,8 +547,16 @@ function render(){
 }
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:H,body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j};
 const say=m=>{$('status').textContent=m;clearTimeout(say.t);say.t=setTimeout(()=>$('status').textContent='',5000)};
-async function loadData(){D=await(await fetch('/api/data')).json();HELM=await(await fetch('/abilities.json')).json();STATS=await(await fetch('/stats.json')).json();
-  while(!D.Warframes.length){say('Downloading game data, first run only...');await new Promise(r=>setTimeout(r,3000));D=await(await fetch('/api/data')).json()}
+// newest game data, checked every time the app opens; only downloaded when there is something new
+let pull=null;
+const pullData=()=>{pull=post('/api/update',{});pull.catch(()=>{});return pull};
+async function loadData(){
+  const grab=async u=>(await fetch(u)).json();
+  let [data,helm,stats]=await Promise.all(['/api/data','/abilities.json','/stats.json'].map(grab));
+  while(!data.Warframes.length){say('Downloading game data, first run only...');
+    try{await (pull||pullData())}catch(e){say('Could not download game data: '+e.message+'. Trying again shortly.');await new Promise(r=>setTimeout(r,10000));pull=null}
+    data=await grab('/api/data')}
+  D=data;HELM=helm;STATS=stats; // swapped in together, so nothing is drawn from half-loaded data
   prep();$('ver').textContent='Data '+(D.version||'missing')}
 async function refresh(){await loadData();if(typeof badge==='function')badge()}
 async function loadSaved(){saved=await(await fetch('/api/builds')).json();$('builds').replaceChildren(new Option('Load saved…',''),...saved.map((b,i)=>new Option(b.name,i)))}
@@ -565,10 +574,24 @@ function open_(data){
   }
   pins={};show('arsenal');renderArsenal();
 }
-async function save(){try{L.name=$('lname').value;const j=await post('/api/save',L);L.name=j.name;$('lname').value=j.name;await loadSaved();say('Saved '+j.name)}catch(e){say(e.message)}}
+// the loadout as it was when last saved or loaded, to know if anything changed since
+let cleanCopy='';
+const markClean=()=>{cleanCopy=JSON.stringify(L);paintName()};
+const dirty=()=>JSON.stringify(L)!==cleanCopy;
+const remember=name=>{try{name?localStorage.setItem('lastloadout',name):localStorage.removeItem('lastloadout')}catch{}};
+const lastLoadout=()=>{try{return localStorage.getItem('lastloadout')}catch{return null}};
+function paintName(){$('lname').replaceChildren(L.name,...(dirty()?[el('small','unsaved changes','dim')]:[]))}
+const taken=(name,mine)=>name.toLowerCase()!==mine.toLowerCase()&&saved.find(b=>b.name.toLowerCase()===name.toLowerCase());
+async function save(){
+  const name=await ask({title:'Save loadout',label:'Loadout name',value:L.name,ok:'Save',
+    hint:v=>{const t=saved.find(b=>b.name.toLowerCase()===v.toLowerCase());return t?'Replaces your saved "'+t.name+'". The previous copy is kept in builds/history.':'Saves as a new loadout.'}});
+  if(!name)return false;
+  const was=L.name;
+  try{L.name=name;const j=await post('/api/save',L);L.name=j.name;await loadSaved();markClean();remember(j.name);say('Saved '+j.name);return true}catch(e){L.name=was;say(e.message);return false}
+}
 $('save').onclick=$('save2').onclick=save;
 $('rename').onclick=async()=>{
-  const old=L.name, name=(prompt('New name for this loadout',old)||'').trim();
+  const old=L.name, name=await ask({title:'Rename loadout',label:'New name',value:old,ok:'Rename',hint:v=>taken(v,old)?'Another loadout already has that name.':''});
   if(!name||name===old)return;
   const same=name.toLowerCase()===old.toLowerCase(), had=saved.some(b=>b.name===old);
   if(!same&&saved.some(b=>b.name.toLowerCase()===name.toLowerCase())){say('Another loadout already has that name');return}
@@ -576,14 +599,21 @@ $('rename').onclick=async()=>{
     if(had&&same)await post('/api/delete',{name:old}); // Windows treats both spellings as one file
     L.name=name;const j=await post('/api/save',L);L.name=j.name;
     if(had&&!same&&j.name.toLowerCase()!==old.toLowerCase())await post('/api/delete',{name:old});
-    await loadSaved();renderArsenal();say('Renamed to '+j.name);
+    await loadSaved();renderArsenal();markClean();remember(j.name);say('Renamed to '+j.name);
   }catch(e){L.name=old;renderArsenal();say(e.message)}
 };
-$('lname').oninput=()=>L.name=$('lname').value;
-$('builds').onchange=()=>{const b=saved[$('builds').value];$('builds').value='';if(b)try{open_(b)}catch(e){say(e.message)}};
-$('del').onclick=async()=>{if(saved.some(b=>b.name===L.name)&&confirm('Delete saved loadout "'+L.name+'"?')){await post('/api/delete',{name:L.name});await loadSaved();say('Moved to builds/history')}else say('Nothing saved under that name')};
-$('export').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(L,null,1)],{type:'application/json'}));a.download=(L.name||'loadout')+'.json';a.click();
-  screen('Loadout exported','Saved to your Downloads folder as "'+a.download+'"',el('p','This is a backup copy of the loadout; Import loads it back. If a file with that name already exists, Windows adds a number to the new one.'),[btn('OK',closeAct)])};
+$('builds').onchange=()=>{const b=saved[$('builds').value];$('builds').value='';if(b)try{open_(b);markClean();remember(b.name)}catch(e){say(e.message)}};
+$('del').onclick=async()=>{if(saved.some(b=>b.name===L.name)&&confirm('Delete saved loadout "'+L.name+'"?')){await post('/api/delete',{name:L.name});if(lastLoadout()===L.name)remember(null);await loadSaved();say('Moved to builds/history')}else say('Nothing saved under that name')};
+$('export').onclick=async()=>{
+  const file=(L.name||'loadout').replace(/[\\/:*?"<>|]/g,'-')+'.json', text=JSON.stringify(L,null,1);
+  const done=where=>{const d=el('div');d.append(el('p',where),el('p','This is a backup copy of the loadout. Import loads it back.','dim'));screen('Loadout exported','',d,[btn('OK',closeAct)]);$('act').classList.add('snug')};
+  if(window.showSaveFilePicker)try{ // Windows asks where to put it
+    const h=await showSaveFilePicker({suggestedName:file,types:[{description:'Vitruvian loadout',accept:{'application/json':['.json']}}]});
+    const w=await h.createWritable();await w.write(text);await w.close();done('Saved as "'+h.name+'" in the folder you picked');return;
+  }catch(e){if(e.name==='AbortError')return} // closed without picking; anything else falls back to Downloads
+  const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  done('Saved to your Downloads folder as "'+file+'"');
+};
 $('importb').onclick=()=>$('import').click();
 $('import').onchange=async e=>{try{open_(JSON.parse(await e.target.files[0].text()));say('Imported. Click Save to keep it.')}catch{say('That file is not a build.')}e.target.value=''};
 $('update').onclick=async()=>{say('Checking…');try{const j=await post('/api/update',{});await refresh();renderArsenal();say(j.problems?.length?'Some sources failed: '+j.problems.join('; '):j.updated?'Updated':'Already current')}catch(e){say('Update failed: '+e.message)}};
@@ -687,6 +717,7 @@ function setPols(pols){ // forma belongs to the item, so every config gets it
   for(const c of L.items[role].configs)c.slots.forEach((s,i)=>{if(i in pols)s.pol=pols[i]});
 }
 function screen(title,note,body,buttons){
+  $('act').classList.remove('snug');
   $('acttitle').textContent=title;$('actnote').textContent=note;$('actbody').replaceChildren(body);
   $('actbtns').replaceChildren(...buttons);if(!$('act').open)$('act').showModal();
 }
@@ -743,11 +774,14 @@ $('search').onkeydown=e=>{
   if(e.key==='Enter')$('list').firstElementChild?.click();
   if(e.key==='Escape'){e.stopPropagation();e.target.value='';e.target.blur();renderList()}
 };
-(async()=>{await loadData();for(const [r,c,n] of [['frame','Warframes','Mirage Prime'],['primary','Primary','Phenmor'],['secondary','Secondary','Kuva Nukor'],['melee','Melee','Syam']])if(D[c].some(x=>x.name===n))equip(r,c,n);
+(async()=>{pullData();await loadData();for(const [r,c,n] of [['frame','Warframes','Mirage Prime'],['primary','Primary','Phenmor'],['secondary','Secondary','Kuva Nukor'],['melee','Melee','Syam']])if(D[c].some(x=>x.name===n))equip(r,c,n);
   await loadSaved();
+  const last=saved.find(b=>b.name===lastLoadout());
   // the guard entry stops "back" on the first screen from leaving the app and losing unsaved work
   if(!history.state){history.replaceState({s:'guard'},'');history.pushState({s:'arsenal'},'')}else history.replaceState({s:'arsenal'},'');
-  show('arsenal');renderArsenal()})();
+  show('arsenal');renderArsenal();
+  if(last)try{open_(last)}catch(e){say('Could not reopen "'+last.name+'": '+e.message)}
+  markClean();afterStart()})();
 
 // pause the ambient animations whenever this window isn't the one in use (e.g. while gaming)
 addEventListener('blur',()=>document.documentElement.classList.add('idle'));

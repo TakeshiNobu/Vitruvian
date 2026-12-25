@@ -1,6 +1,6 @@
 /* ---- news ---- */
 .newsopt{display:flex;align-items:center;gap:6px;margin:0 8px}
-.newswrap{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr) minmax(280px,380px);gap:16px;padding:0 20px 20px;max-width:1900px;margin:auto;height:calc(100vh - 92px - var(--tk))}
+.newswrap{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr) minmax(280px,380px);gap:16px;padding:0 20px 20px;max-width:1900px;margin:auto;height:calc(100vh - var(--nav) - 68px - var(--tk))}
 .newswrap>*{min-height:0;overflow:hidden auto;margin:0}
 .noterow{display:block;width:100%;text-align:left;padding:9px 12px;margin:0 0 6px}.noterow b{font-weight:600}.noterow small{color:var(--d)}
 #note{padding:20px clamp(16px,3vw,48px)}
@@ -18,8 +18,8 @@ a.headline:hover,a.headline:focus-visible{border-color:var(--gold-hi)}.headline.
 .toast button{background:none;border:0;box-shadow:none}.toastgo{flex:1;text-align:left;padding:12px 14px}.toastgo small{color:#ff8f84;font-weight:600}.toastgo b{font-weight:600;font-size:16px;color:var(--ivory)}
 .toastx{width:40px;height:40px;padding:0;color:var(--d)}
 @media(max-width:1200px){.newswrap{grid-template-columns:240px minmax(0,1fr);height:auto}.newswrap>*{overflow:visible}#headlines{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}}
-@media(min-width:2400px) and (min-height:1200px){
-  /* the reader keeps a readable line length; headlines take the rest of an ultrawide */
-  .newswrap{zoom:1.35;max-width:none;grid-template-columns:300px minmax(0,84ch) minmax(280px,1fr);height:calc((100vh - 92px - var(--tk)) / 1.35)}#toasts{zoom:1.35}
+/* ultrawide: the reader keeps a readable line length, headlines take the rest */
+@media(min-width:2000px){
+  .newswrap{max-width:none;grid-template-columns:300px minmax(0,84ch) minmax(280px,1fr)}
   #headlines{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-content:start}
 }
