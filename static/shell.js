@@ -60,7 +60,13 @@ function paintApp(msg,busy){
   $('appmsg').textContent=msg;$('appupdate').disabled=!!busy;
   $('appupdate').textContent=appReady?'Restart now':appNext?'Install '+appNext:'Check for app update';
 }
-async function checkApp(){appNext=(await post('/api/appcheck',{})).latest;
+let appAsked=0;
+// live: found while the app was already open, so it also pops up; asking again about the same version stays quiet
+async function checkApp(live){
+  appAsked=Date.now();const v=(await post('/api/appcheck',{})).latest;
+  if(live&&(!v||v===appNext||appReady||$('appupdate').disabled))return;
+  appNext=v;
+  if(live)toast('Vitruvian update','Version '+v+' is out',()=>{$('notices').hidden=false;$('bell').setAttribute('aria-expanded',true)}).classList.add('ours');
   if(appNext)notify('app',{title:'Version '+appNext+' is out',text:'A newer Vitruvian is ready to install. Your builds are not touched.',action:'Install',fn:installApp});
   paintApp(appNext?'Version '+appNext+' is available.':'You have the newest version.')}
 async function installApp(){
@@ -87,7 +93,7 @@ $('appupdate').onclick=async()=>{
   paintApp('Checking...',true);try{await checkApp()}catch(e){paintApp(e.message)}
 };
 
-// ---------- fresh data and app checks: when the app opens, then every few hours ----------
+// ---------- fresh data and app checks: when the app opens, then on a timer ----------
 async function takeData(){
   const j=await pull;if(!j.updated&&D.version===j.version)return;
   await refresh();await badge();
@@ -98,7 +104,12 @@ function afterStart(){
   takeData().catch(e=>say('Could not check for new game data: '+e.message));
   checkApp().catch(()=>{}); // offline or GitHub busy: About shows the reason when asked
 }
-setInterval(()=>{if(document.hidden)return;pullData();takeData().catch(()=>{});if(!appReady&&!appNext)checkApp().catch(()=>{})},4*3600*1000);
+setInterval(()=>{if(document.hidden)return;pullData();takeData().catch(()=>{})},4*3600*1000);
+// GitHub cannot call the app, so the app asks: one tiny request every 5 minutes, none while minimised.
+// Without a login GitHub allows 60 an hour for the whole house; this uses 12 per open app.
+const APPWAIT=5*60*1000, askApp=()=>{if(!document.hidden&&!appReady&&Date.now()-appAsked>=APPWAIT-1000)checkApp(true).catch(()=>{})};
+setInterval(askApp,APPWAIT);
+addEventListener('visibilitychange',askApp);
 
 // ---------- interface size ----------
 const uiSize=()=>{try{return localStorage.getItem('uisize')||'1'}catch{return '1'}};

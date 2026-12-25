@@ -9,7 +9,7 @@ RUN IT
   It uses Microsoft's WebView2, which is part of Windows 11 and up-to-date Windows 10.
 
 UPDATING THE APP
-  The app checks GitHub for a newer version when it opens and every few hours
+  The app checks GitHub for a newer version when it opens and every 5 minutes
   while it is on screen, and says so at the top right. Nothing is installed until
   you click "Install". It then offers to close and reopen itself.
   The previous version is kept as vitruvian.old.exe. To roll back, close the app,
