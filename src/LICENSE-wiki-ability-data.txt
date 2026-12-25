@@ -10,6 +10,9 @@ static/incarnon.json (Incarnon evolutions)
 Taken from the wiki pages Incarnon, each Incarnon weapon and each Incarnon Genesis, and Module:Weapons/data;
 perk wording kept, with the effects also written as numbers the app can add up.
 
+src/enemies.json (enemy factions, art names, and whole entries for enemies the community database lacks)
+Taken from Module:Enemies/data and its faction pages, checked 2026-12-25; descriptions kept.
+
 Changes: reduced to output labels, formulas and inputs; wiki markup removed.
 
 Licensed CC BY-NC-SA 3.0: https://creativecommons.org/licenses/by-nc-sa/3.0/
