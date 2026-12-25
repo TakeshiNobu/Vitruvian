@@ -302,7 +302,8 @@ function preview(){
   role=hover;B=b;
   const it=item(), e=L.items[role];
   S.append(pic(it,'model'));
-  P.append(el('h2',b.item),el('p',it.description||'','dim'));
+  const about=el('p',it.description||'','dim');about.title=about.textContent;
+  P.append(el('h2',b.item),about);
   if(role==='frame')P.append(el('span','Archon shards: '+frameShards().filter(Boolean).length+' / 5','chip'),shardRow());
   P.append(statTable(b));
   if(statusRoles().length)P.append(statusSection());
@@ -586,7 +587,7 @@ const markClean=()=>{cleanCopy=JSON.stringify(L);paintName()};
 const dirty=()=>JSON.stringify(L)!==cleanCopy;
 const remember=name=>{try{name?localStorage.setItem('lastloadout',name):localStorage.removeItem('lastloadout')}catch{}};
 const lastLoadout=()=>{try{return localStorage.getItem('lastloadout')}catch{return null}};
-function paintName(){$('lname').replaceChildren(L.name,...(dirty()?[el('small','unsaved changes','dim')]:[]))}
+function paintName(){$('lname').replaceChildren(el('b',L.name),...(dirty()?[el('small','unsaved changes','dim')]:[]))}
 const taken=(name,mine)=>name.toLowerCase()!==mine.toLowerCase()&&saved.find(b=>b.name.toLowerCase()===name.toLowerCase());
 async function save(){
   const name=await ask({title:'Save loadout',label:'Loadout name',value:L.name,ok:'Save',
