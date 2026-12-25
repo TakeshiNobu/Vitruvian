@@ -85,10 +85,10 @@ function metaBuild(b,model,goal){return atFull(()=>{
   let out=stripped(b);
   for(const kind of ['Aura','Exilus','Mod','Arcane'])pool[kind]=[...candidates(out,kind,false),...(kind==='Arcane'?ARC.filter(m=>fits(m,'Arcane')):[])].filter(m=>!META_SKIP.includes(m.name)&&(kind==='Arcane')===ARC.includes(m)&&!/^Exilus/.test(m.name));
   const open=out.slots.map((s,i)=>i).filter(i=>pool[out.slots[i].kind]&&!locked(out.slots[i]));
-  const others=(x,i)=>new Set(x.slots.flatMap((s,n)=>n!==i&&s.id?[family(find(s.id).name)]:[]));
+  const others=(x,i)=>new Set(x.slots.flatMap((s,n)=>n!==i&&s.id?[oneOf(find(s.id))]:[]));
   let now=score(out);
   const bestAt=i=>{const used=others(out,i);let best=null;
-    for(const m of pool[out.slots[i].kind]){if(used.has(family(m.name)))continue;const x=withSlot(out,i,m), v=score(x);if(v>now+1e-6&&(!best||v>best.v)&&canFit(x))best={v,x}}return best};
+    for(const m of pool[out.slots[i].kind]){if(used.has(oneOf(m)))continue;const x=withSlot(out,i,m), v=score(x);if(v>now+1e-6&&(!best||v>best.v)&&canFit(x))best={v,x}}return best};
   // fill the slots with whatever helps most, then keep trading single mods and slot order until nothing improves
   for(const i of [...open].sort((x,y)=>(out.slots[y].kind==='Mod')-(out.slots[x].kind==='Mod'))){const f=bestAt(i);if(f){out=f.x;now=f.v}}
   for(let pass=0,moved=true;moved&&pass<12;pass++){moved=false;
@@ -102,7 +102,7 @@ function metaBuild(b,model,goal){return atFull(()=>{
       const i=open.filter(i=>out.slots[i].kind==='Arcane').map(i=>[i,score(withSlot(out,i,null))]).sort((x,y)=>y[1]-x[1])[0]?.[0];
       if(i!==undefined){out=withSlot(out,i,fix);why.set(fix.uniqueName,'Picked by rule, not by the calculator: energy pickups refill what this build spends.')}}}
   if(model.utility)for(const m of model.utility){const i=out.slots.findIndex(s=>s.kind==='Mod'&&!s.id);if(i<0)break;const x=withSlot(out,i,m);
-    if(!others(out,i).has(family(m.name))&&canFit(x)){out=x;why.set(m.uniqueName,'Picked as a common utility mod.')}}
+    if(!others(out,i).has(oneOf(m))&&canFit(x)){out=x;why.set(m.uniqueName,'Picked as a common utility mod.')}}
   const plan=planForma(out);if(!plan)return null;
   for(const s of plan.b.slots){const m=find(s.id);if(!m||why.has(m.uniqueName))continue;const i=plan.b.slots.indexOf(s);
     why.set(m.uniqueName,model.diff(withSlot(plan.b,i,null),plan.b).slice(0,3).join(', ')||statsAt(m,s.rank).join(' · '))}
@@ -138,7 +138,7 @@ function metaScreen(model){
     if(p.shards.length)box.append(coachCard('info','Archon shards for this build',(frameShards().some(Boolean)?'The shards you have are already counted. Best use of the empty slots: ':'This frame has no shards yet. Best use of the five slots: ')+
       p.shards.map(x=>x.n+' '+x.x.c+' with '+shardBonus(x.x)).join(', ')+'.'));
     for(const n of p.notes)box.append(el('p',n,'dim'));
-    const how=model.kind==='frame'?'conditional bonuses at max':model.kind==='weapon'?'conditional bonuses at max'+(isMelee(B)?', '+META_COMBO+'x combo':'')+' and '+META_STATUSES+' status types on the target':'';
+    const how=model.kind==='frame'?'conditional bonuses at max':model.kind==='weapon'?'conditional bonuses at max'+(isMelee(B)?', '+META_COMBO+'x combo':'')+' and '+META_STATUSES+' status types on the target'+(myRivens().some(m=>fits(m,'Mod'))?'. Rivens you have added are included':''):'';
     box.append(el('p','How it was picked: the calculator tried every mod in the game data'+(how?' with '+how:'')+'. '+
       (model.kind==='weapon'?'Not counted: enemy armor and weaknesses, faction mods (swap a Bane or Expel mod in for a known enemy), and mods whose effect the calculator cannot read, such as Hunter Munitions.':model.kind==='frame'?'Not counted: augments, damage reduction from abilities, squad buffs, and arcanes that work by chance, such as Arcane Guardian.':'Not counted: companion attack and abilities.'),'dim'));
   }

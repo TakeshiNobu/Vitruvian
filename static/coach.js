@@ -249,7 +249,7 @@ function coachPet(b){
 
 // ---------- suggestions ----------
 // "Easier" mods: ones the game puts in its ordinary drop pool (the data marks those as transmutable) with no drawback line.
-const easyMod=m=>(m.transmutable===true||m.compatName==='AURA'||PET_UTILITY.includes(m.name))&&!/(^|\n)-[\d.]+%/.test(maxText(m));
+const easyMod=m=>!!m.riven||(m.transmutable===true||m.compatName==='AURA'||PET_UTILITY.includes(m.name))&&!/(^|\n)-[\d.]+%/.test(maxText(m));
 // The mod list is looser than the game for companions and their guns, so the coach only suggests what surely fits.
 const coachFits=m=>{const it=item()||{}, c=m.compatName;
   if(B.cat==='Sentinels')return ['COMPANION','ROBOTIC','Sentinel'].includes(c);
@@ -267,9 +267,12 @@ function capacity(b){
   const used=b.slots.reduce((n,s)=>n+Math.max(0,drain(s)),0), cap=(hasReactor(role)?60:30)+builtIn()+b.slots.reduce((n,s)=>n+Math.max(0,-drain(s)),0);
   return cap-used;
 }
+// one copy of a mod per item, and one riven
+const oneOf=m=>m?.riven?'riven':family(m?.name||'');
+const myRivens=()=>typeof RIVENS==='undefined'?[]:RIVENS;
 function candidates(b,kind,easy=coachEasy){
-  const used=new Set(b.slots.map(s=>family(find(s.id)?.name||'')));
-  return MODS.filter(m=>fits(m,kind)&&!used.has(family(m.name))&&coachFits(m)&&(!easy||easyMod(m))&&!/Only compatible with|cannot be modified/i.test(m.description||''));
+  const used=new Set(b.slots.map(s=>oneOf(find(s.id))));
+  return [...myRivens(),...MODS].filter(m=>fits(m,kind)&&!used.has(oneOf(m))&&coachFits(m)&&(!easy||easyMod(m))&&!/Only compatible with|cannot be modified/i.test(m.description||''));
 }
 // best mods for one slot, by how far they move the score
 function bestFor(b,i,model,limit){
