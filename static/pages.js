@@ -14,13 +14,12 @@ function openPage(id){
 }
 $('aboutx').onclick=()=>$('about').close();
 $('about').onclick=e=>{if(e.target===$('about'))$('about').close()}; // click outside
-for(const b of document.querySelectorAll('.home'))b.onclick=()=>{show('arsenal');renderArsenal()};
+function go(id){if(id==='arsenal'){show('arsenal');renderArsenal()}else if(id==='codex')openCodex();else openPage(id)}
 // Escape opens the menu in the middle of the screen
 function openMenu(){
   hidePop();hidePols();
-  const cur=SCREENS.find(s=>!$(s).hidden);
-  $('menugrid').replaceChildren(...PAGES.map(([id,name,d])=>{const b=btn('',()=>{$('menu').close();
-      if(id==='arsenal'){show('arsenal');renderArsenal()}else if(id==='codex')openCodex();else openPage(id)},'menutile'+(id===cur?' on':''));
+  const cur=currentPage();
+  $('menugrid').replaceChildren(...PAGES.map(([id,name,d])=>{const b=btn('',()=>{$('menu').close();go(id)},'menutile'+(id===cur?' on':''));
     const i=el('span',null,'mi');i.innerHTML='<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';
     b.append(i,el('b',name));if(id==='codex'&&cxNew)b.append(el('small',cxNew+' new','newtag'));return b}));
   $('menu').showModal();
@@ -29,6 +28,8 @@ $('menu').onclick=e=>{if(e.target===$('menu'))$('menu').close()};
 addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.repeat||e.defaultPrevented)return;
   if($('polmenu')){hidePols();return}
+  if(!$('notices').hidden){closeNotices();return}
+  if(e.target.type==='search'&&e.target.value)return; // the first Escape clears the box
   if(document.querySelector('dialog[open]'))return; // Escape closes that window first
   e.preventDefault();openMenu();
 });
@@ -39,16 +40,6 @@ async function renderAbout(){
   $('checked').textContent=j.checked?'Last checked '+new Date(j.checked*1000).toLocaleString():'';
 }
 $('update').addEventListener('click',()=>setTimeout(renderAbout,4000));
-let appNext=null; // version offered by the last check
-$('appupdate').onclick=async()=>{const b=$('appupdate'),m=$('appmsg');b.disabled=true;
-  try{
-    if(appNext){m.textContent='Downloading '+appNext+'...';const j=await post('/api/appupdate',{});appNext=null;b.textContent='Check for app update';
-      m.textContent='Version '+j.installed+' is installed. Close Vitruvian and open it again.';b.textContent='Restart to finish';return}
-    else{m.textContent='Checking...';appNext=(await post('/api/appcheck',{})).latest;
-      if(appNext){b.textContent='Install '+appNext;m.textContent='Version '+appNext+' is available.'}else m.textContent='You have the newest version.'}
-  }catch(e){m.textContent=e.message}
-  b.disabled=false};
-
 // ---------- live world state ----------
 let live=null, liveAt=0, liveBusy=false, fisTab='Normal', tickSig='';
 const list=x=>Array.isArray(x)?x:[];
@@ -133,7 +124,7 @@ function renderTicker(){
   scrollTicker(true);
 }
 let tickAnim=null;
-const tickDir=()=>{try{return localStorage.getItem('tickdir')==='rtl'?'rtl':'ltr'}catch{return 'ltr'}};
+const tickDir=()=>{try{return localStorage.getItem('tickdir')==='ltr'?'ltr':'rtl'}catch{return 'rtl'}};
 function scrollTicker(keep){
   const run=$('tickrun');if(!run.firstChild)return;
   const t=keep&&tickAnim?tickAnim.currentTime:0;tickAnim?.cancel();
