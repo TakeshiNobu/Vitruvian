@@ -54,8 +54,11 @@ dialog{width:min(1000px,94vw);height:85vh;background:#0f1622;color:var(--t);bord
 .oct{width:56px;height:56px;padding:3px;border:0;background:var(--line);clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}.oct:hover{background:var(--gold)}
 .gem{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#0f1623;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
 .big-tile .gem{width:96px;height:96px;margin:0 auto 10px}.gem img{width:86%;height:86%;object-fit:contain}
-.gem.lit{background:radial-gradient(circle,var(--c),#0f1623 75%);animation:flame 1.7s ease-in-out infinite}.gem.tau{animation-duration:1s}
-@keyframes flame{0%,100%{filter:brightness(.9)}35%{filter:brightness(1.35)}55%{filter:brightness(1.05)}75%{filter:brightness(1.5)}}
+.gem.lit{background:radial-gradient(circle,var(--c),#0f1623 75%)}
+.gem.tau{position:relative;background:radial-gradient(circle,color-mix(in srgb,var(--c) 45%,#0f1623),#0f1623 72%)}.gem.tau img{position:absolute;width:68%;height:68%;transform:translate(6%,6%)}
+.fire{position:absolute;inset:0;overflow:hidden}
+.fire i{position:absolute;inset:0 auto 0 0;width:2400%;background-size:100% 100%;animation:burn 1.4s steps(24) infinite}
+@keyframes burn{to{transform:translateX(-100%)}}
 .opts{display:flex;flex-direction:column;gap:8px;max-width:520px;margin:auto}.opts button{text-align:left;padding:12px}
 @media(max-width:1000px){#stage{display:none}#preview{grid-column:auto!important}}
 .st{display:inline-block;width:15px;height:15px;vertical-align:-2px}.st svg{width:100%;height:100%}.tname{margin-left:5px}
