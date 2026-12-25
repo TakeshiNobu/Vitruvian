@@ -147,7 +147,7 @@ function helminthScreen(n){
   // Roar, Eclipse and Xata's Whisper can only replace one set ability on these frames.
   const slotName=it.abilities[n].name, only=DAMAGE_BUFF_SLOT[own.split(' ')[0]];
   const blocked=x=>DAMAGE_BUFFS.includes(x.name)&&only&&only.toLowerCase()!==slotName.toLowerCase();
-  const q=el('input');q.placeholder='Search abilities...';
+  const q=el('input');q.type='search';q.placeholder='Search abilities...';
   const grid=el('div',null,'helmgrid'), wrap=el('div');
   const draw=()=>{const s=q.value.toLowerCase();
     grid.replaceChildren(...HELM.helminth.filter(x=>!has.has(x.id)&&plain(x.from)!==own&&!blocked(x)&&(x.name+' '+x.from).toLowerCase().includes(s)).map(x=>{
