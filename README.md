@@ -2,7 +2,7 @@
 
 A local Windows app for Warframe: arsenal builds, codex, live world info and a star chart and more.
 
-Created by Claude. Directed by me for friends and me. Use if you find it interesting. Don't complain to me that it was built with AI, I don't care.
+Created by Claude. Directed by me for friends and me. Use it if you find it interesting. Don't complain to me that it was built with AI, I don't care.
 
 It never reads, launches or modifies the game.
 
