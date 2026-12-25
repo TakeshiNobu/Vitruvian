@@ -3,6 +3,7 @@ const PAGES=[ // id, name, icon drawn in the app's line style
   ['arsenal','Arsenal','M32 6 50 20 44 50 32 58 20 50 14 20ZM32 18v30M22 28l10 8 10-8'],
   ['codex','Codex','M32 14C24 8 14 8 8 10v40c6-2 16-2 24 4 8-6 18-6 24-4V10c-6-2-16-2-24 4ZM32 14v40'],
   ['live','Live feed','M32 34a2 2 0 1 0 .1 0M21 45a16 16 0 0 1 0-22M43 23a16 16 0 0 1 0 22M13 53a27 27 0 0 1 0-38M51 15a27 27 0 0 1 0 38'],
+  ['news','News','M10 12h36v36a6 6 0 0 0 6 6H16a6 6 0 0 1-6-6ZM46 24h8v24a6 6 0 0 1-6 6M18 22h20v10H18ZM18 40h20M18 47h14'],
   ['chart','Star chart','M32 24a8 8 0 1 0 .1 0M8 40c-6-12 8-24 26-26s32 8 28 18-20 18-34 18S11 47 8 40ZM52 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'],
   ['about','About','M32 6 58 32 32 58 6 32ZM32 29v15M32 20v1']];
 let liveVisited=false;
@@ -10,6 +11,7 @@ function openPage(id){
   if(id==='about'){renderAbout();$('about').showModal();return} // a window over the current page
   show(id);record({s:id});
   if(id==='live'){renderLive();fetchLive(!liveVisited);liveVisited=true}
+  if(id==='news')openNews();
   if(id==='chart')renderChart();
 }
 $('aboutx').onclick=()=>$('about').close();
@@ -79,7 +81,7 @@ async function fetchLive(force){
   if(liveBusy||(!force&&Date.now()-liveAt<60000))return;
   liveBusy=true;
   try{live=await(await fetch('/api/live?de='+(deFeed()?1:0))).json()}catch(e){live={data:live?.data||null,error:e.message,fetched:live?.fetched}}
-  liveAt=Date.now();liveBusy=false;renderTicker();if(!$('live').hidden)renderLive();
+  liveAt=Date.now();liveBusy=false;renderTicker();newsArrived(live);if(!$('live').hidden)renderLive();
 }
 function box(title,...kids){const s=el('section',null,'panel');s.append(el('h3',title),...kids);return s}
 function line(main,sub,iso){const r=el('div',null,'liverow'),t=el('div');t.append(el('b',main));if(sub)t.append(el('small',sub,'dim'));r.append(t);if(iso)r.append(timer(iso));return r}
@@ -149,14 +151,15 @@ $('tickeron').checked=tickerOn();
 $('tickeron').onchange=e=>{try{localStorage.setItem('ticker',e.target.checked?'on':'off')}catch{}tickSig='';renderTicker();fetchLive()};
 $('liverefresh').onclick=()=>fetchLive(true);
 // keep going while the window can be seen; stop when minimised
-const watching=()=>!document.hidden&&(tickerOn()||!$('live').hidden);
+const wanted=()=>tickerOn()||newsAlerts()||!$('live').hidden||!$('news').hidden;
+const watching=()=>!document.hidden&&wanted();
 setInterval(()=>{if(!watching())return;let ended=false;
   for(const e of document.querySelectorAll('.timer')){const ms=e.dataset.exp-Date.now();if(ms<=0&&e.textContent!=='updating')ended=true;e.textContent=left(ms)}
   if(ended&&!$('live').hidden)renderLive();
   if(ended||Date.now()-liveAt>120000)fetchLive()},1000);
-addEventListener('visibilitychange',()=>{if(!document.hidden&&(tickerOn()||!$('live').hidden))fetchLive()});
-addEventListener('focus',()=>{if(tickerOn()||!$('live').hidden)fetchLive()});
-renderTicker();if(tickerOn())fetchLive(true);
+addEventListener('visibilitychange',()=>{if(watching())fetchLive()});
+addEventListener('focus',()=>{if(wanted())fetchLive()});
+renderTicker();if(wanted())fetchLive(true);
 
 // ---------- star chart (wiki "Region Resource" table, checked 2026-12-24) ----------
 // name, planet x y, label x y, size, look, resources as name:rarity (c common, u uncommon, r rare)
