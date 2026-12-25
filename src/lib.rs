@@ -1,5 +1,6 @@
 //! Vitruvian core, a local Warframe companion. Never reads, launches or modifies the game.
 pub mod codex;
+mod news;
 mod update;
 pub mod world;
 
@@ -27,6 +28,16 @@ include!("assets.rs");
 pub fn now(fmt: &str) -> String { chrono::Local::now().format(fmt).to_string() }
 fn epoch() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0) }
 
+/// How much to enlarge the page for a window of this size (in Windows' own scaled units).
+/// The layout is drawn for about 1700 x 960; bigger windows get bigger text and controls, not more empty space.
+/// `size` is the choice on the About page. Never leaves less than 1010 units of width, where the narrow layout starts.
+pub fn ui_scale(width: f64, height: f64, size: f64) -> f64 {
+    let size = if size.is_finite() { size.clamp(0.5, 2.0) } else { 1.0 };
+    let auto = (width / 1700.0).min(height / 960.0).clamp(1.0, 3.0);
+    let room = (width / 1010.0).max(1.0);
+    ((auto * size).min(room) * 20.0 + 1e-6).floor() / 20.0
+}
+
 pub struct Reply { pub code: u16, pub kind: &'static str, pub body: Vec<u8> }
 fn reply(code: u16, v: &Value) -> Reply { Reply { code, kind: "application/json", body: v.to_string().into_bytes() } }
 
@@ -35,11 +46,12 @@ pub struct Store {
     updating: Mutex<()>,
     writing: Mutex<()>,
     live: Mutex<Option<(f64, bool, Value)>>,
+    noted: Mutex<(f64, Option<String>)>, // last patch notes request, and what went wrong
     pub(crate) names: Mutex<Option<(Vec<Option<SystemTime>>, Arc<HashMap<String, String>>)>>,
 }
 
 impl Store {
-    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), names: Mutex::new(None), live: Mutex::new(None) } }
+    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), names: Mutex::new(None), live: Mutex::new(None), noted: Mutex::new((0.0, None)) } }
     fn data(&self, n: &str) -> PathBuf { self.root.join("data").join(format!("{n}.json")) }
     pub fn has(&self, n: &str) -> bool { self.data(n).is_file() }
     pub fn modified(&self, n: &str) -> Option<SystemTime> { std::fs::metadata(self.data(n)).and_then(|m| m.modified()).ok() }
@@ -133,6 +145,50 @@ impl Store {
         out
     }
 
+    /// Patch notes from warframe.com. Asked for only while the News page is open: the list at most every five
+    /// minutes, a page when it is opened. Read pages are kept on disk, so they still open offline.
+    fn notes(&self, de: bool, force: bool, id: Option<&str>) -> Res<Value> {
+        let mut tried = self.noted.lock().unwrap_or_else(|e| e.into_inner());
+        let mut have = self.load("notes");
+        let fetch = |url: &str| self.get_within(url, 30).map(|b| String::from_utf8_lossy(&b).into_owned());
+        if let Some(id) = id.filter(|id| news::is_version(id)) {
+            let note = have["notes"].as_array_mut().into_iter().flatten().find(|n| n["id"] == id).ok_or("not found")?;
+            // notes are often extended after release, so a page is read again after six hours
+            if de && epoch() - note["read"].as_f64().unwrap_or(0.0) > 21600.0 {
+                match fetch(&format!("{}/{id}", news::INDEX)).and_then(|h| news::page(&h).ok_or_else(|| "unexpected reply".into())) {
+                    Ok((date, blocks)) => {
+                        if !date.is_null() { note["date"] = date; }
+                        note["blocks"] = Value::Array(blocks);
+                        note["read"] = json!(epoch());
+                        let note = note.clone();
+                        self.save("notes", &have)?;
+                        return Ok(note);
+                    }
+                    Err(e) if note["blocks"].is_null() => return Err(e),
+                    Err(_) => {} // the copy we have is still good to read
+                }
+            }
+            return if note["blocks"].is_null() { Err("not downloaded yet".into()) } else { Ok(note.clone()) };
+        }
+        if de && epoch() - have["fetched"].as_f64().unwrap_or(0.0).max(tried.0) > if force { 30.0 } else { 300.0 } {
+            let got = fetch(news::INDEX).and_then(|h| news::index(&h).ok_or_else(|| "unexpected reply".into()));
+            *tried = (epoch(), got.as_ref().err().map(|e| e.to_string()));
+            if let Ok(mut notes) = got {
+                for n in &mut notes { // keep what was read before, unless the title shows it has grown
+                    if let Some(old) = have["notes"].as_array().into_iter().flatten().find(|o| o["id"] == n["id"]) {
+                        if n["date"].is_null() { n["date"] = old["date"].clone(); }
+                        n["blocks"] = old["blocks"].clone();
+                        n["read"] = if old["title"] == n["title"] { old["read"].clone() } else { json!(0) };
+                    }
+                }
+                have = json!({"fetched": epoch(), "notes": notes});
+                self.save("notes", &have)?;
+            }
+        }
+        for n in have["notes"].as_array_mut().into_iter().flatten() { if let Some(o) = n.as_object_mut() { o.shift_remove("blocks"); o.shift_remove("read"); } }
+        Ok(json!({"fetched": have["fetched"], "notes": have["notes"], "error": tried.1}))
+    }
+
     fn version(&self) -> Value {
         let v = self.load("version");
         if v.is_object() { v } else { json!({"version": null, "checked": 0}) }
@@ -163,14 +219,6 @@ impl Store {
         let problems = codex::side_sources(self, &mut versions, force);
         self.save("version", &json!({"version": v, "checked": epoch(), "codex": true, "sources": versions}))?;
         Ok(json!({"updated": updated, "version": v, "problems": problems}))
-    }
-
-    /// Daily update check, run in the background at start-up.
-    pub fn auto(&self) {
-        let v = self.version();
-        if epoch() - v["checked"].as_f64().unwrap_or(0.0) > 86400.0 || !v["codex"].as_bool().unwrap_or(false) {
-            if let Err(e) = self.update(false) { eprintln!("Update check skipped: {e}"); }
-        }
     }
 
     fn builds(&self) -> Value {
@@ -249,6 +297,7 @@ impl Store {
             "/api/entry" => codex::entry(self, get("file").unwrap_or(""), get("name").unwrap_or("")),
             "/api/builds" => Ok(self.builds()),
             "/api/live" => Ok(self.live(get("de") != Some("0"))),
+            "/api/notes" => self.notes(get("de") != Some("0"), get("force") == Some("1"), get("id")),
             "/api/about" => Ok(json!({"app": env!("CARGO_PKG_VERSION"), "data": self.version()["version"], "checked": self.version()["checked"]})),
             _ => Err("not found".into()),
         };
@@ -275,4 +324,20 @@ fn params(query: &str) -> HashMap<String, String> {
         String::from_utf8_lossy(&out).into_owned()
     };
     query.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (decode(k), decode(v))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ui_scale;
+
+    #[test]
+    fn page_grows_with_the_window() {
+        assert_eq!(ui_scale(1600.0, 960.0, 1.0), 1.0); // the starting window
+        assert_eq!(ui_scale(900.0, 600.0, 1.0), 1.0); // the smallest window
+        assert_eq!(ui_scale(1920.0, 1010.0, 1.0), 1.05);
+        assert_eq!(ui_scale(3440.0, 1367.0, 1.0), 1.4); // maximised ultrawide: height decides
+        assert_eq!(ui_scale(3440.0, 1367.0, 1.3), 1.85);
+        assert_eq!(ui_scale(1200.0, 900.0, 1.3), 1.15); // stays out of the narrow layout
+        assert_eq!(ui_scale(1600.0, 960.0, f64::NAN), 1.0);
+    }
 }

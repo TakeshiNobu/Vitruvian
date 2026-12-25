@@ -14,8 +14,8 @@ fn list(v: &Value) -> &[Value] { v.as_array().map(Vec::as_slice).unwrap_or(&[]) 
 fn text(v: &Value) -> &str { v.as_str().unwrap_or("") }
 
 /// DE writes dates as {"$date":{"$numberLong":"ms"}}.
-fn millis(v: &Value) -> Option<i64> { v["$date"]["$numberLong"].as_str()?.parse().ok() }
-fn iso_ms(ms: i64) -> Value {
+pub(crate) fn millis(v: &Value) -> Option<i64> { v["$date"]["$numberLong"].as_str()?.parse().ok() }
+pub(crate) fn iso_ms(ms: i64) -> Value {
     chrono::DateTime::from_timestamp_millis(ms).map(|d| json!(d.to_rfc3339())).unwrap_or(Value::Null)
 }
 fn iso(v: &Value) -> Value { millis(v).map(iso_ms).unwrap_or(Value::Null) }
@@ -134,6 +134,7 @@ pub fn read(raw: &Value, now: i64) -> Option<Value> {
     let mut out = json!({
         "timestamp": iso_ms(time * 1000), "fissures": fissures, "alerts": alerts, "sortie": sortie, "archonHunt": archon,
         "voidTraders": traders, "syndicateMissions": bounties, "invasions": invasions, "nightwave": nightwave, "dailyDeals": deals,
+        "news": crate::news::headlines(raw, now), "build": crate::news::build(raw),
     });
     cycles(raw, now, &mut out);
     Some(out)

@@ -3,6 +3,7 @@ const PAGES=[ // id, name, icon drawn in the app's line style
   ['arsenal','Arsenal','M32 6 50 20 44 50 32 58 20 50 14 20ZM32 18v30M22 28l10 8 10-8'],
   ['codex','Codex','M32 14C24 8 14 8 8 10v40c6-2 16-2 24 4 8-6 18-6 24-4V10c-6-2-16-2-24 4ZM32 14v40'],
   ['live','Live feed','M32 34a2 2 0 1 0 .1 0M21 45a16 16 0 0 1 0-22M43 23a16 16 0 0 1 0 22M13 53a27 27 0 0 1 0-38M51 15a27 27 0 0 1 0 38'],
+  ['news','News','M10 12h36v36a6 6 0 0 0 6 6H16a6 6 0 0 1-6-6ZM46 24h8v24a6 6 0 0 1-6 6M18 22h20v10H18ZM18 40h20M18 47h14'],
   ['chart','Star chart','M32 24a8 8 0 1 0 .1 0M8 40c-6-12 8-24 26-26s32 8 28 18-20 18-34 18S11 47 8 40ZM52 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'],
   ['about','About','M32 6 58 32 32 58 6 32ZM32 29v15M32 20v1']];
 let liveVisited=false;
@@ -10,17 +11,17 @@ function openPage(id){
   if(id==='about'){renderAbout();$('about').showModal();return} // a window over the current page
   show(id);record({s:id});
   if(id==='live'){renderLive();fetchLive(!liveVisited);liveVisited=true}
+  if(id==='news')openNews();
   if(id==='chart')renderChart();
 }
 $('aboutx').onclick=()=>$('about').close();
 $('about').onclick=e=>{if(e.target===$('about'))$('about').close()}; // click outside
-for(const b of document.querySelectorAll('.home'))b.onclick=()=>{show('arsenal');renderArsenal()};
+function go(id){if(id==='arsenal'){show('arsenal');renderArsenal()}else if(id==='codex')openCodex();else openPage(id)}
 // Escape opens the menu in the middle of the screen
 function openMenu(){
   hidePop();hidePols();
-  const cur=SCREENS.find(s=>!$(s).hidden);
-  $('menugrid').replaceChildren(...PAGES.map(([id,name,d])=>{const b=btn('',()=>{$('menu').close();
-      if(id==='arsenal'){show('arsenal');renderArsenal()}else if(id==='codex')openCodex();else openPage(id)},'menutile'+(id===cur?' on':''));
+  const cur=currentPage();
+  $('menugrid').replaceChildren(...PAGES.map(([id,name,d])=>{const b=btn('',()=>{$('menu').close();go(id)},'menutile'+(id===cur?' on':''));
     const i=el('span',null,'mi');i.innerHTML='<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';
     b.append(i,el('b',name));if(id==='codex'&&cxNew)b.append(el('small',cxNew+' new','newtag'));return b}));
   $('menu').showModal();
@@ -29,6 +30,8 @@ $('menu').onclick=e=>{if(e.target===$('menu'))$('menu').close()};
 addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.repeat||e.defaultPrevented)return;
   if($('polmenu')){hidePols();return}
+  if(!$('notices').hidden){closeNotices();return}
+  if(e.target.type==='search'&&e.target.value)return; // the first Escape clears the box
   if(document.querySelector('dialog[open]'))return; // Escape closes that window first
   e.preventDefault();openMenu();
 });
@@ -39,16 +42,6 @@ async function renderAbout(){
   $('checked').textContent=j.checked?'Last checked '+new Date(j.checked*1000).toLocaleString():'';
 }
 $('update').addEventListener('click',()=>setTimeout(renderAbout,4000));
-let appNext=null; // version offered by the last check
-$('appupdate').onclick=async()=>{const b=$('appupdate'),m=$('appmsg');b.disabled=true;
-  try{
-    if(appNext){m.textContent='Downloading '+appNext+'...';const j=await post('/api/appupdate',{});appNext=null;b.textContent='Check for app update';
-      m.textContent='Version '+j.installed+' is installed. Close Vitruvian and open it again.';b.textContent='Restart to finish';return}
-    else{m.textContent='Checking...';appNext=(await post('/api/appcheck',{})).latest;
-      if(appNext){b.textContent='Install '+appNext;m.textContent='Version '+appNext+' is available.'}else m.textContent='You have the newest version.'}
-  }catch(e){m.textContent=e.message}
-  b.disabled=false};
-
 // ---------- live world state ----------
 let live=null, liveAt=0, liveBusy=false, fisTab='Normal', tickSig='';
 const list=x=>Array.isArray(x)?x:[];
@@ -79,7 +72,7 @@ async function fetchLive(force){
   if(liveBusy||(!force&&Date.now()-liveAt<60000))return;
   liveBusy=true;
   try{live=await(await fetch('/api/live?de='+(deFeed()?1:0))).json()}catch(e){live={data:live?.data||null,error:e.message,fetched:live?.fetched}}
-  liveAt=Date.now();liveBusy=false;renderTicker();if(!$('live').hidden)renderLive();
+  liveAt=Date.now();liveBusy=false;renderTicker();newsArrived(live);if(!$('live').hidden)renderLive();
 }
 function box(title,...kids){const s=el('section',null,'panel');s.append(el('h3',title),...kids);return s}
 function line(main,sub,iso){const r=el('div',null,'liverow'),t=el('div');t.append(el('b',main));if(sub)t.append(el('small',sub,'dim'));r.append(t);if(iso)r.append(timer(iso));return r}
@@ -133,7 +126,7 @@ function renderTicker(){
   scrollTicker(true);
 }
 let tickAnim=null;
-const tickDir=()=>{try{return localStorage.getItem('tickdir')==='rtl'?'rtl':'ltr'}catch{return 'ltr'}};
+const tickDir=()=>{try{return localStorage.getItem('tickdir')==='ltr'?'ltr':'rtl'}catch{return 'rtl'}};
 function scrollTicker(keep){
   const run=$('tickrun');if(!run.firstChild)return;
   const t=keep&&tickAnim?tickAnim.currentTime:0;tickAnim?.cancel();
@@ -149,14 +142,15 @@ $('tickeron').checked=tickerOn();
 $('tickeron').onchange=e=>{try{localStorage.setItem('ticker',e.target.checked?'on':'off')}catch{}tickSig='';renderTicker();fetchLive()};
 $('liverefresh').onclick=()=>fetchLive(true);
 // keep going while the window can be seen; stop when minimised
-const watching=()=>!document.hidden&&(tickerOn()||!$('live').hidden);
+const wanted=()=>tickerOn()||newsAlerts()||!$('live').hidden||!$('news').hidden;
+const watching=()=>!document.hidden&&wanted();
 setInterval(()=>{if(!watching())return;let ended=false;
   for(const e of document.querySelectorAll('.timer')){const ms=e.dataset.exp-Date.now();if(ms<=0&&e.textContent!=='updating')ended=true;e.textContent=left(ms)}
   if(ended&&!$('live').hidden)renderLive();
   if(ended||Date.now()-liveAt>120000)fetchLive()},1000);
-addEventListener('visibilitychange',()=>{if(!document.hidden&&(tickerOn()||!$('live').hidden))fetchLive()});
-addEventListener('focus',()=>{if(tickerOn()||!$('live').hidden)fetchLive()});
-renderTicker();if(tickerOn())fetchLive(true);
+addEventListener('visibilitychange',()=>{if(watching())fetchLive()});
+addEventListener('focus',()=>{if(wanted())fetchLive()});
+renderTicker();if(wanted())fetchLive(true);
 
 // ---------- star chart (wiki "Region Resource" table, checked 2026-12-24) ----------
 // name, planet x y, label x y, size, look, resources as name:rarity (c common, u uncommon, r rare)
