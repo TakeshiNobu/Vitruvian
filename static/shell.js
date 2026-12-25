@@ -115,13 +115,18 @@ $('uisize').onchange=e=>{try{localStorage.setItem('uisize',e.target.value)}catch
   const ring=(cls,body)=>'<svg class="ring '+cls+'" viewBox="-250 -250 500 500" fill="none">'+body+'</svg>';
   $('rings').innerHTML=
     ring('r-dial','<circle r="244" class="g faint"/><circle r="222" class="g faint"/><path class="g" d="'+every(120,(d,i)=>i%10?tick(i%5?238:233,244,d):'')+'"/><path class="g strong" d="'+every(12,d=>tick(224,244,d))+'"/><g class="gf">'+every(4,d=>gem(233,d+15,9))+'</g>')+
-    ring('r-band','<path class="v wide" d="'+every(6,d=>arc(205,d+4,d+38))+'"/><path class="g" d="'+every(6,d=>arc(205,d+44,d+56))+'"/><path class="v" d="'+every(6,d=>arc(197,d+10,d+32))+'"/><g class="vf">'+every(6,d=>gem(205,d+50,5))+'</g>')+
+    ring('r-band','<path class="v wide" d="'+every(6,d=>arc(205,d+4,d+38))+'"/><path class="g" d="'+every(6,d=>arc(205,d+44,d+56))+'"/><g class="vf">'+every(6,d=>gem(205,d+50,5))+'</g>')+
+    ring('r-inner','<path class="v" d="'+every(6,d=>arc(197,d+10,d+32))+'"/>')+
     ring('r-lattice',every(8,d=>'<circle cx="'+at(88,d).replace(' ','" cy="')+'" r="88" class="g ghost"/>')+'<circle r="176" class="g faint"/><path class="g" d="'+every(8,d=>tick(168,176,d))+'"/>')+
     '<span class="ring r-comet"></span>'+
     ring('r-moon','<g class="vf">'+gem(186,0,8)+'</g><circle cx="-186" r="4" class="g strong"/>');
   const on=()=>{try{return localStorage.getItem('rings')!=='off'}catch{return true}};
   const set=()=>$('rings').classList.toggle('still',!on());
   $('ringson').checked=on();set();
+  const moves=()=>{try{return localStorage.getItem('motion')!=='off'}catch{return true}};
+  const calm=()=>{document.documentElement.classList.toggle('calm',!moves());$('ringson').disabled=!moves()};
+  $('motionon').checked=moves();calm();
+  $('motionon').onchange=e=>{try{localStorage.setItem('motion',e.target.checked?'on':'off')}catch{}calm()};
   $('ringson').onchange=e=>{try{localStorage.setItem('rings',e.target.checked?'on':'off')}catch{}set()};
 })();
 

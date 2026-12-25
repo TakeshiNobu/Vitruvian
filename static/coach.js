@@ -415,7 +415,7 @@ function alignArcanes(){
 const arcaneWatch=new ResizeObserver(alignArcanes);arcaneWatch.observe($('slots'));arcaneWatch.observe($('arcanes'));
 function setCoach(on){
   // measure, change the layout, then slide the slots and arcanes from where they were
-  const moving=[$('slots'),$('arcanes'),$('coachsw')], was=moving.map(x=>x.getBoundingClientRect()), calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const moving=[$('slots'),$('arcanes'),$('coachsw')], was=moving.map(x=>x.getBoundingClientRect()), calm=document.documentElement.classList.contains('calm');
   coachOn=on;coachSave('coach',on?'on':'off');applyCoach();alignArcanes();
   if(on)drawCoach();else{coachNow=null;document.querySelectorAll('.ctag').forEach(x=>x.remove());drawChips(null);if(coachChip){coachChip='';renderList()}}
   if(calm)return;
