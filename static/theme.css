@@ -278,11 +278,15 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 .heart:hover svg{stroke:#ff8f9b}.heart.on svg{fill:#ff5f73;stroke:#ff5f73}
 
 /* ---- status effects on the arsenal panel ---- */
-.status h3{margin:16px 0 2px;color:var(--gold-hi);font-size:18px;letter-spacing:.14em;text-transform:uppercase}
-.status h4{margin:8px 0 4px;color:var(--gold);font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.status{container-type:inline-size}
+.status h3{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin:10px 0 0;color:var(--gold-hi);font-size:18px;letter-spacing:.14em;text-transform:uppercase}
+.status h3 small{font:12px var(--ui);letter-spacing:0;text-transform:none}
+.status h4{margin:4px 0 2px;color:var(--gold);font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .stgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.stbtn{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:7px 0 6px;background:none;border-color:transparent;font-size:11px;line-height:1.1}
-.stbtn .st{width:28px;height:28px}.stbtn .st svg{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--k) 55%,transparent))}
+.stbtn{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:5px 0 5px;background:none;border-color:transparent;font-size:11px;line-height:1.1}
+@container(min-width:330px){.stgrid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+#preview>p.dim{margin-block:8px}#preview td{padding-block:1px}#preview td.big{line-height:1.15}
+.stbtn .st{width:27px;height:27px}.stbtn .st svg{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--k) 55%,transparent))}
 .stbtn:hover,.stbtn:focus-visible{border-color:var(--k);color:var(--ivory);background:color-mix(in srgb,var(--k) 12%,transparent);box-shadow:none}
 .stbtn.live>span:last-child{text-decoration:underline;text-decoration-color:var(--k);text-decoration-thickness:2px;text-underline-offset:3px}
 

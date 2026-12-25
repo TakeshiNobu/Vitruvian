@@ -186,14 +186,13 @@ function statusPop(node,k){
 }
 function statusSection(){
   const box=el('section',null,'status'), roles=statusRoles(), live=new Set(roles.flatMap(r=>Object.keys(results(build(r))?.calc?.dmg||{})));
-  box.append(el('h3','Status effects'));
+  const top=el('h3','Status effects');if(roles.length)top.append(el('small','underlined: '+(roles.length>1?'your weapons apply':'this weapon applies')+' it','dim'));box.append(top);
   for(const [title,list] of [['Basic',ST_BASIC],['Combined',ST_COMBINED]]){
     const g=el('div',null,'stgrid');
     for(const k of list){const b=btn('',()=>openSynth(k),'stbtn'+(live.has(k)?' live':''));b.style.setProperty('--k',TYPE[k][0]);
       const i=glyph(k);i.removeAttribute('title');b.append(i,el('span',cap1(k)));b.setAttribute('aria-label',cap1(k)+' status'+(live.has(k)?', applied by your weapons':''));statusPop(b,k);g.append(b)}
     box.append(el('h4',title),g);
   }
-  if(roles.length)box.append(el('small','Underlined: your '+(roles.length>1?'weapons apply':'weapon applies')+' it','dim'));
   return box;
 }
 
@@ -239,11 +238,13 @@ function paintInspector(){
   if(card.tabs.length>1){card.tabs.forEach((t,i)=>tabs.append(btn(t,()=>{synth.page=i;paintInspector()},i===page?'on':'')));out.push(tabs)}
   const [head,...rest]=card.draw(page);out.push(head);
   if(PAIR[k]){ // the recipe, ticked off against the weapon on this page
-    const w=card.on[page], r=w?w.r:synth.roles[0], b=r&&build(r), c=b&&results(b)?.calc, rec=el('div',null,'recipe');
+    const w=card.on[page], rec=el('div',null,'recipe');
+    const from=(r,e)=>{const b=build(r), c=results(b)?.calc;return !c?[]:e==='tau'?c.sources.filter(x=>x.k==='Tau Damage').map(x=>x.from):elementFrom(b,c,e).filter(x=>PAIR[k][1]!=='tau'||x!=='built in')};
+    const parts=r=>PAIR[k].filter(e=>from(r,e).length).length; // with none active, use the weapon that is closest
+    const r=w?w.r:[...synth.roles].sort((x,y)=>parts(y)-parts(x))[0];
     PAIR[k].forEach((e,i)=>{if(i)rec.append(el('span','+','plus'));
-      const from=!c?[]:e==='tau'?c.sources.filter(x=>x.k==='Tau Damage').map(x=>x.from):elementFrom(b,c,e).filter(x=>PAIR[k][1]!=='tau'||x!=='built in');
-      const s=el('div',null,from.length?'have':'');s.append(glyph(e),el('b',cap1(e)),el('small',from.length?from.join(', '):c?'missing':''));rec.append(s)});
-    out.push(rec);if(b)out.push(el('small','Checked against '+b.item,'dim'));
+      const got=r?from(r,e):[], s=el('div',null,got.length?'have':'');s.append(glyph(e),el('b',cap1(e)),el('small',got.length?got.join(', '):r?'missing':''));rec.append(s)});
+    out.push(rec);if(r)out.push(el('small','Checked against '+build(r).item,'dim'));
   }
   out.push(...rest);
   const st=el('p',null,'active '+(card.on.length?'good':'dim'));st.textContent=card.on.length?'Active on '+card.on.map(w=>w.b.item).join(', '):'Not active on your weapons';out.push(st);
