@@ -102,7 +102,8 @@ a{color:var(--hi);text-underline-offset:3px}
 .enter :is(#cards>:nth-child(4),#slots>:nth-child(6),#slots>:nth-child(7),.tiles>:nth-child(4),#preview){animation-delay:.23s}
 .enter :is(#slots>:nth-child(n+8),#arcanes>*,.tiles>:nth-child(n+5),.cxgrid>:nth-child(n+19),section.panel:nth-of-type(n+3)){animation-delay:.28s}
 .enter #collection{animation-delay:.32s}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* the app's own switch in About decides this, not Windows' "animation effects" setting: on a PC tuned for games that is often off */
+.calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
 #cxbody>button{display:block;margin:24px auto}
 
 /* ---- game-style mod cards ---- */
@@ -336,7 +337,7 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 .web .snode.combo{transition:opacity .2s,scale .2s,visibility .2s}
 .web .snode.gone{visibility:hidden;opacity:0!important;scale:.3;pointer-events:none}
 .web .snode.combo:not(.gone){transition:opacity .22s .3s,scale .34s .3s cubic-bezier(.3,1.6,.5,1),visibility 0s .3s,box-shadow .2s}
-@media(prefers-reduced-motion:reduce){.web .edge.lit .tip,.web .edge.lit .flow{opacity:1}}
+.calm .web .edge.lit .tip,.calm .web .edge.lit .flow{opacity:1}
 /* the window keeps its size while the inspector changes, so nothing moves under the mouse */
 .synthgrid{min-height:min(76vh,43em)}.synthgrid>div{align-self:center}
 #synthinfo{height:0;min-height:100%;overflow:auto}
@@ -411,11 +412,11 @@ input[type=search]:placeholder-shown::-webkit-search-cancel-button{display:none}
 .ring .g{stroke:var(--gold);stroke-width:1.2;opacity:.75}.ring .v{stroke:var(--hi);stroke-width:1.2;opacity:.5}
 .ring .strong{stroke:var(--gold-hi);stroke-width:2;opacity:1}.ring .wide{stroke-width:3;opacity:.42}.ring .faint{opacity:.4}.ring .ghost{opacity:.17}
 .ring .gf path{fill:var(--void);stroke:var(--gold-hi);stroke-width:1.4}.ring .vf path{fill:var(--hi)}
-.r-dial{animation-duration:70s}.r-band{animation-duration:42s;animation-direction:reverse}.r-lattice{animation-duration:110s}.r-moon{animation-duration:26s}
-.r-comet{animation-duration:14s;animation-direction:reverse;border-radius:50%;background:conic-gradient(var(--hi),transparent 90deg 180deg,var(--gold-hi) 180deg,transparent 260deg);
+/* from the outside in, each ring turns against the one before it */
+.r-dial{animation-duration:70s}.r-band{animation-duration:42s}.r-inner{animation-duration:54s}.r-moon{animation-duration:26s}.r-lattice{animation-duration:90s}
+.r-comet,.r-inner,.r-lattice{animation-direction:reverse}
+.r-comet{animation-duration:14s;border-radius:50%;background:conic-gradient(var(--hi),transparent 90deg 180deg,var(--gold-hi) 180deg,transparent 260deg);
   -webkit-mask:radial-gradient(closest-side,transparent 85.4%,#000 85.8% 86.7%,transparent 87.1%);mask:radial-gradient(closest-side,transparent 85.4%,#000 85.8% 86.7%,transparent 87.1%)}
-/* asked for by name, with its own switch in About, so Windows' "animation effects off" does not stop it */
-@media(prefers-reduced-motion:reduce){#rings .ring{animation-name:spin!important;animation-timing-function:linear!important;animation-iteration-count:infinite!important;animation-duration:70s!important}}
 #rings.still .ring{animation:none!important}
 
 /* ---- codex sections ---- */
