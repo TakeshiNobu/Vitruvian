@@ -12,6 +12,11 @@ const evoData=b=>b&&Object.hasOwn(EVOS,b.item)?EVOS[b.item]:null;
 const evoOn=b=>{const w=evoData(b);return !!w&&(!!w.nat||b.evo?.on===true)};
 const evoPick=(b,tier)=>evoOn(b)?evoData(b).t[tier].find(p=>p[0]===b.evo?.[tier+1])||null:null; // kept by name, so new data cannot shift a pick
 const evoPicks=b=>evoData(b)?evoData(b).t.map((_,i)=>i?evoPick(b,i):null).filter(Boolean):[];
+// a Genesis adapter changes how the weapon looks; the normal picture stays as the fallback, and where the wiki has no Incarnon one
+function evoLook(b){
+  const it=D[b.cat].find(x=>x.name===b.item), file=evoOn(b)&&evoData(b).art;
+  return file?{...it,art:'https://wiki.warframe.com/images/'+file}:it;
+}
 const attackOf=(b,it)=>attacks(it)[b.attack||0]||attacks(it)[0];
 
 // the data lists an Incarnon Form attack for guns but not for melee, and leaves out its multishot and rounds
@@ -160,7 +165,7 @@ function renderEvo(){
   // the weapon with its orbs
   const art=el('div',null,'evoart'+(on?'':' off')), line=orbs.map((p,n)=>{if(!n)return 'M'+p;const q=orbs[n-1], m=(q[0]+p[0])/2;return 'C'+[m,q[1],m,p[1],...p]});
   art.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="beam" d="'+line.join('')+'"/><path class="beam flow" d="'+line.join('')+'"/></svg>';
-  art.append(pic(it,'evoweapon'));
+  art.append(pic(evoLook(b),'evoweapon'));
   orbs.forEach(([x,y],n)=>{const o=btn('',()=>{evo.tier=n;evo.try=null;renderEvo()},'orb'+(n===i?' on':'')+((n?evoPick(b,n):on)?' lit':''));o.style.left=x+'%';o.style.top=y+'%';
     o.append(el('i'),el('span',ROMAN[n]));o.setAttribute('aria-label','Evolution '+ROMAN[n]);o.setAttribute('aria-pressed',n===i);art.append(o)});
   // its choices

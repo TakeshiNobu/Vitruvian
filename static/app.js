@@ -1,6 +1,11 @@
 const $=id=>document.getElementById(id), H={'X-Planner':'1','Content-Type':'application/json'};
 const CATS=['Warframes','Primary','Secondary','Melee','Arch-Gun','Arch-Melee','SentinelWeapons','Sentinels','Pets'];
 const POL=['','madurai','vazarin','naramon','zenurik','unairu','penjaga','umbra','universal'];
+// the game calls the penjaga polarity Precept, and only companions have it. Sentinel and hound weapons do not.
+const isPet=cat=>cat==='Sentinels'||cat==='Pets';
+const polsFor=cat=>POL.filter(p=>p!=='penjaga'||isPet(cat));
+const polTitle=p=>p==='universal'?'Omni (universal)':p==='penjaga'?'Precept':p?p[0].toUpperCase()+p.slice(1):'None';
+const fixPol=p=>p==='omni'?'universal':p; // the game data spells the universal polarity both ways
 const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 let D, MODS=[], ARC=[], RIVENS=[], B, sel=0, saved=[];
 const clean=s=>s.replace(/<[^>]*>/g,'').replace(/\|[A-Z0-9_]+\|/g,'X').replace(/\\n/g,'\n').trim();
@@ -32,14 +37,14 @@ function baseKinds(cat){
 // loadouts saved with an older slot layout keep their mods, kind by kind
 function normalize(b){
   const pool={}; for(const s of b.slots)(pool[s.kind]=pool[s.kind]||[]).push(s);
-  return {...b,slots:slotKinds(b.cat,b.item).map(kind=>pool[kind]?.shift()||{kind,id:null,rank:0,pol:''})};
+  return {...b,slots:slotKinds(b.cat,b.item).map(kind=>pool[kind]?.shift()||{kind,id:null,rank:0,pol:''}).map(s=>({...s,pol:fixPol(s.pol)}))};
 }
 const isMelee=b=>/Melee/.test(b.cat)||(b.cat==='SentinelWeapons'&&!D[b.cat].find(x=>x.name===b.item)?.magazineSize);
 const VALENCE=['impact','heat','cold','electricity','toxin','magnetic','radiation'];
 const adversary=name=>/\b(Kuva|Tenet|Coda) /.test(name||'');
 const valenceText=v=>v?v.type[0].toUpperCase()+v.type.slice(1)+' +'+v.pct+'%':'not set';
 function fresh(cat,name){
-  const it=D[cat].find(x=>x.name===name), p=[...((it&&it.polarities)||[])];
+  const it=D[cat].find(x=>x.name===name), p=((it&&it.polarities)||[]).map(fixPol);
   return {cat,item:name,notes:'',custom:'',attack:0,slots:slotKinds(cat,name).map(kind=>({kind,id:null,rank:0,pol:kind==='Aura'?(it&&[].concat(it.aura||'')[0])||'':kind==='Stance'?(it&&it.stancePolarity)||'':kind==='Exilus'?(it&&it.exilusPolarity)||'':kind==='Mod'?p.shift()||'':''}))};
 }
 function prep(){
@@ -260,11 +265,12 @@ const CDN='https://cdn.warframestat.us/img/';
 function pic(x,cls){
   const urls=[x.wikiaThumbnail,x.imageName&&CDN+encodeURIComponent(x.imageName)].filter(Boolean);
   if(x.category!=='Mods'&&x.category!=='Arcanes')urls.reverse();
+  if(x.art)urls.unshift(x.art);
   const i=el('img',null,cls); if(!urls.length)return el('span');
   i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';
   i.onerror=()=>urls.length?i.src=urls.shift():i.remove();i.src=urls.shift();return i;
 }
-const SYM={madurai:'Madurai V',vazarin:'Vazarin D',naramon:'Naramon \u2013',zenurik:'Zenurik =',unairu:'Unairu',penjaga:'Penjaga',umbra:'Umbra \u03a8',universal:'Omni'};
+const SYM={madurai:'Madurai V',vazarin:'Vazarin D',naramon:'Naramon \u2013',zenurik:'Zenurik =',unairu:'Unairu',penjaga:'Precept',umbra:'Umbra \u03a8',universal:'Omni'};
 const polName=p=>SYM[p]||'no polarity';
 const hasReactor=r=>isExaltedRole(r)||L.items[r]?.reactor!==false;
 // exalted melee weapons have their stance built in: the stance slot is locked and adds capacity
@@ -361,7 +367,7 @@ function renderArsenal(){
   $('cards').replaceChildren(...TABS[tab].map(r=>{
     const b=build(r), c=el('div',null,'card'+(r===hover?' on':''));
     c.tabIndex=0;
-    if(b)c.append(pic(D[b.cat].find(x=>x.name===b.item),'art'));
+    if(b)c.append(pic(evoLook(b),'art'));
     c.append(el('small',ROLES[r][0]),el('b',b?b.item:'Empty'),el('small',b?configName(L.items[r],L.items[r].active)+' · '+b.slots.filter(s=>s.id).length+' equipped':'Choose Swap'));
     const m=el('div',null,'menu');if(!isExaltedRole(r))m.append(btn('SWAP',()=>openSwap(r)));
     if(b){m.append(btn('UPGRADE',()=>openUpgrade(r)));c.ondblclick=()=>openUpgrade(r)}
@@ -375,7 +381,7 @@ function preview(){
   const b=build(hover), P=$('preview'), S=$('model'); P.replaceChildren(); S.replaceChildren(); if(!b)return;
   role=hover;B=b;
   const it=item(), e=L.items[role];
-  S.append(pic(it,'model'));
+  S.append(pic(evoLook(b),'model'));
   const about=el('p',it.description||'','dim');about.title=about.textContent;
   P.append(el('h2',b.item),about);
   if(role==='frame')P.append(el('span','Archon shards: '+frameShards().filter(Boolean).length+' / 5','chip'),shardRow());
@@ -444,10 +450,11 @@ function draggable(node,info){node.draggable=true;
   node.ondragend=()=>{drag=null;document.querySelectorAll('.slot').forEach(x=>x.classList.remove('over','match','clash','cant','open'))};}
 // ---- game-style mod cards ----
 const POLPATH={madurai:'M4 5l3 1 5 12 8-14',vazarin:'M8 5v14c13-1 13-13 0-14M4 12h4',naramon:'M4 11h16M4 11v4',zenurik:'M5 9h14M5 15h14',
-  unairu:'M12 4a8 8 0 1 0 .1 0M7 12h10',penjaga:'M5 5l7 8 7-8M12 13v7',umbra:'M12 3v18M5 6c0 11 14 11 14 0',universal:'M12 4a8 8 0 1 0 .1 0M12 11v2'};
+  unairu:'M12 4a8 8 0 1 0 .1 0M7 12h10',penjaga:'M5 5.6 11 3v14.1l2.5 1.4-6 2.5-.3-14.3ZM14 9.7l4.9-1.6v4.5L14 14.5Z',umbra:'M12 3v18M5 6c0 11 14 11 14 0',universal:'M12 4a8 8 0 1 0 .1 0M12 11v2'};
 const polMatch=(m,pol)=>!!pol&&(pol===m.polarity||(pol==='universal'&&m.polarity!=='umbra'));
 function polGlyph(p){const e=el('span',null,'pg');e.title=polName(p);
-  e.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(POLPATH[p]||'')+'"/></svg>';return e}
+  const solid=p==='penjaga'; // drawn as a filled shape, like the game's
+  e.innerHTML='<svg viewBox="0 0 24 24" fill="'+(solid?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(solid?.5:2.6)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(POLPATH[p]||'')+'"/></svg>';return e}
 function face(m,rank,cost,state){ // art fills the card, name on a plate, drain top right
   const f=el('div',null,'face '+(m.rarity||'')), art=pic(m,'art-fill');art.draggable=false;f.append(art);
   if(cost!==null){const d=el('span',null,'drain '+state);d.append(String(Math.abs(cost))+(cost<0?'+':''),polGlyph(m.polarity));f.append(d)}
@@ -487,7 +494,7 @@ function polButton(s,i,state){
   b.append(s.pol?polGlyph(s.pol):el('span','\u2013','pg'),el('span','\u25BE','caret'));
   b.onclick=e=>{e.stopPropagation();hidePop();const open=$('polmenu')?.dataset.i===String(i);hidePols();if(open)return;
     const m=el('div',null,'menu');m.id='polmenu';m.dataset.i=i;
-    for(const p of POL){const o=btn('',()=>{hidePols();setSlotPol(i,p)},p===s.pol?'on':'');o.append(p?polGlyph(p):el('span','\u2013','pg'),el('span',p==='universal'?'Omni (universal)':p?p[0].toUpperCase()+p.slice(1):'None'));m.append(o)}
+    for(const p of POL.filter(p=>p===s.pol||polsFor(B.cat).includes(p))){const o=btn('',()=>{hidePols();setSlotPol(i,p)},p===s.pol?'on':'');o.append(p?polGlyph(p):el('span','\u2013','pg'),el('span',polTitle(p)));m.append(o)}
     document.body.append(m);const r=b.getBoundingClientRect();
     m.style.left=Math.max(8,Math.min(innerWidth-m.offsetWidth-8,r.right-m.offsetWidth))+'px';
     m.style.top=Math.max(8,Math.min(innerHeight-m.offsetHeight-8,r.bottom+2))+'px';};
@@ -550,6 +557,7 @@ function place(m){
   $('search').value='';hidePop();render();$('search').focus();
 }
 function renderList(){
+  fillPolFilter();
   for(const o of $('type').options)o.disabled=!!o.value&&!B.slots.some(x=>x.kind===o.value);
   if($('type').selectedOptions[0]?.disabled)$('type').value='';
   const kind=$('type').value||B.slots[sel].kind, arc=kind==='Arcane', q=$('search').value.toLowerCase(), pf=$('polf').value, rare=$('rarity').value;
@@ -709,7 +717,11 @@ $('list').addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX))
 $('pin').onclick=()=>{pins[role]=structuredClone(B);say('Pinned. Change a mod to compare.');renderStats()};
 $('clear').onclick=()=>{if(confirm('Remove all mods and arcanes from this config?')){B.slots.forEach(s=>s.id=null);render()}};
 $('back').onclick=()=>history.back();
-$('polf').replaceChildren(new Option('All polarities',''),...POL.slice(1,-1).map(p=>new Option(p,p)));
+function fillPolFilter(){ // Precept is only on the list for companions
+  const f=$('polf'), pols=polsFor(B.cat).slice(1,-1), was=f.value;
+  if(f.options.length===pols.length+1)return;
+  f.replaceChildren(new Option('All polarities',''),...pols.map(p=>new Option(polTitle(p),p)));f.value=pols.includes(was)?was:'';
+}
 // ---------- archon shards (values from the Warframe wiki) ----------
 // option: [label, regular, tauforged, key]
 const SHARDS={
@@ -849,12 +861,13 @@ function actions(){
     ['Swap Polarity','Trade the polarity of two slots',swapPol,icon('swap')],
     ...(adversary(B.item)?[['Valence Override',valenceText(B.valence),valenceScreen,glyph(B.valence?.type||'heat')]]:[])]),[btn('Exit',closeAct)]);
 }
+const formaPols=forma=>forma==='Forma'&&isPet(B.cat)?[...FORMA.Forma.slice(0,-1),'penjaga','']:FORMA[forma];
 function formaPick(){
   const umbra=B.cat==='Warframes'||B.cat==='Melee';
-  screen('Select Forma','',tiles(Object.keys(FORMA).filter(n=>n!=='Umbra Forma'||umbra).map(n=>[n,n==='Forma'?'Madurai, Vazarin, Naramon, Zenurik':n==='Umbra Forma'?'Umbra only. Not aura or exilus.':'Any polarity except Umbra',()=>polarize(n),icon('forma',n)])),[btn('Cancel',actions)]);
+  screen('Select Forma','',tiles(Object.keys(FORMA).filter(n=>n!=='Umbra Forma'||umbra).map(n=>[n,n==='Forma'?formaPols(n).filter(Boolean).map(polTitle).join(', '):n==='Umbra Forma'?'Umbra only. Not aura or exilus.':'Any polarity except Umbra',()=>polarize(n),icon('forma',n)])),[btn('Cancel',actions)]);
 }
 // frames and melee: two slots top centre. guns: exilus sits under the arcane. companions: five across.
-const columns=()=>B.cat==='Sentinels'||B.cat==='Pets'?5:4;
+const columns=()=>isPet(B.cat)?5:4;
 const sideExilus=s=>s.kind==='Exilus'&&!['Warframes','Melee'].includes(B.cat);
 function gridArea(s,i){
   const top=B.slots.some(x=>x.kind==='Aura'||x.kind==='Stance'), mods=B.slots.findIndex(x=>x.kind==='Mod'), n=i-mods, c=columns();
@@ -870,7 +883,7 @@ function slotGrid(pols,picked,onclick){
 }
 function polarize(forma){
   let pick=null, n=0;
-  const opts=i=>FORMA[forma].filter(p=>p!==B.slots[i].pol);
+  const opts=i=>formaPols(forma).filter(p=>p!==B.slots[i].pol);
   const draw=()=>{const apply=btn('Apply',()=>{if(pick===null)return;setPols({[pick]:opts(pick)[n]});L.items[role].forma=(L.items[role].forma||0)+1;closeAct();say(forma+' applied')});apply.disabled=pick===null;
     screen('Polarize a mod slot','Click a slot. Click it again to cycle polarity. One slot per forma.',
       slotGrid(pick===null?{}:{[pick]:opts(pick)[n]},pick,i=>{
