@@ -47,6 +47,8 @@ function prep(){
   for(const x of D.Pets)if(bound.has(x.uniqueName))x.bound=true;
   for(const x of D.Exalted||[]){const [cat,type]=EXALTED[plain(x.name)]||[];if(cat)D[cat].push({...x,bound:true,type:type||x.type})}
 
+  evoPrep();
+
   // drop duplicate "flawed"/internal copies of the same mod
   const rank=m=>/\/(Beginner|Intermediate)\//.test(m.uniqueName)?2:/\/Expert\//.test(m.uniqueName)?1:0, best={};
   // a stance has no numbers, only a rank that adds capacity: its description stands in for the stats
@@ -161,6 +163,7 @@ function totals(build){
   for(const c of build.custom.split('\n')){const before={...t};line(c,'Manual');notePhys(before);credit('Manual bonus',before);
     if(build.cat==='Warframes')for(const k of AB_KEYS){const d=(t[k]||0)-(before[k]||0);if(d)log.push({k,v:d,from:'Manual bonus'})}
     for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);}
+  evoMods(build,t,skipped,sources,elements);
   abilityOther(build,t,log);
   let combo=1, scale=1;
   if(usesCombo(build)){
@@ -197,12 +200,12 @@ function results(build){
     if(!wf&&!it.health){r.length=0;skipped.push('Base health, shields and armor for this companion are not in the game data')}
     return {r,skipped,abilityLog:log};
   }
-  const a=attacks(it)[build.attack||0]||attacks(it)[0];
-  const raw=Object.entries(a.damage||{}).filter(([k,v])=>v>0&&k!=='total');
+  const a=attackOf(build,it), evo=evoBase(build), pellets=a.ms||it.multishot||1; // evolution perks that change base stats
+  const raw=evoDamage(evo,Object.entries(a.damage||{}).filter(([k,v])=>v>0&&k!=='total'));
   const val=adversary(build.item)&&VALENCE.includes(build.valence?.type)?build.valence:null;
   if(val)raw.push([val.type,raw.reduce((s,[,v])=>s+ +v,0)*val.pct/100]); // the bonus counts as base damage
   const base=raw.reduce((s,[,v])=>s+ +v,0);
-  const scale=1+p('Damage'), dmg={}, add=(k,v)=>dmg[k]=(dmg[k]||0)+v;
+  const scale=(1+p('Damage')+evo.half*(base-evo.dmg)/(base||1))*evo.times, dmg={}, add=(k,v)=>dmg[k]=(dmg[k]||0)+v;
   const order=[];const push=(e,v)=>{const f=order.find(x=>x[0]===e);f?f[1]+=v:order.push([e,v])};
   for(const [e,v] of elements)push(e,base*v/100);
   for(const [k,v] of raw){const key=k==='fire'?'heat':k;
@@ -222,12 +225,13 @@ function results(build){
   if(talons)for(const [k,v] of ips)add(k,base*.3*v/ipsTotal); // Phoenix Talons: added after physical mods, never joins Bind
   for(const k in dmg)dmg[k]*=scale;
   const hit=Object.values(dmg).reduce((s,v)=>s+v,0);
-  const cc=Math.max(0,(a.crit_chance||0)/100*(1+p('Critical Chance'))), cm=(a.crit_mult||1)*(1+p('Critical Damage'));
-  const sc=(a.status_chance||0)/100*(1+p('Status Chance')), ms=(it.multishot||1)*(1+p('Multishot'));
-  const rate=Math.max(.05,(a.speed||it.fireRate||1)*(1+p('Fire Rate')));
-  const shot=hit*ms*(1+cc*(cm-1)), melee=isMelee(build);
+  const {cc,cm,sc}=evoCrit(evo,a,pellets,p), ms=(pellets+evo.ms)*(1+p('Multishot'));
+  const rate=Math.max(.05,(a.speed||it.fireRate||1)*(1+p('Fire Rate'))*evo.speed);
+  // damage-only perks: a chance at far more damage when a hit does not crit, and extra projectiles that hit harder
+  const extra=evo.extra+(base?evo.extraFlat/(base*scale):0), shot=hit*(ms+Math.max(0,ms-pellets)*extra)*(1+cc*(cm-1)+Math.max(0,1-cc)*evo.attrition), melee=isMelee(build);
   r.push([melee?'Average DPS (hits only)':'Burst DPS',Math.round(shot*rate),1]);
-  if(!melee&&it.magazineSize){const mag=Math.max(1,Math.round(it.magazineSize*(1+p('Magazine Capacity')))), rl=(it.reloadTime||0)/Math.max(.1,1+p('Reload Speed'));
+  if(a.form){if(a.charge)r.push(['Rounds per full charge',a.charge],['Damage per full charge',Math.round(shot*a.charge)])} // mods and reloading do not touch the form's own rounds
+  else if(!melee&&it.magazineSize){const mag=Math.max(1,Math.round((it.magazineSize+evo.mag)*(1+p('Magazine Capacity')))), rl=(it.reloadTime||0)/Math.max(.1,1+p('Reload Speed'));
     r.push(['Sustained DPS',Math.round(shot*mag/(mag/rate+rl)),1],['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
   r.push(['Average damage per '+(melee?'hit':'shot'),Math.round(shot)],['Critical chance',(cc*100).toFixed(1)+'%'],['Critical multiplier',cm.toFixed(2)+'x'],['Status chance',(sc*100).toFixed(1)+'%'],[melee?'Attack speed':'Fire rate',rate.toFixed(2)]);
   if(!melee)r.push(['Multishot',ms.toFixed(2)]);
@@ -238,8 +242,9 @@ function results(build){
     r.push(['Combo duration',build.item==='Xoris'?'No limit':+last.toFixed(1)+'s']);
     if(t['Combo Count Chance'])r.push(['Combo count chance',signed(t['Combo Count Chance'])]);
     // a heavy attack is the only hit the combo multiplies: weapon damage x its heavy multiplier x combo
-    const heavy=!build.attack&&it.totalDamage?it.heavyAttackDamage/it.totalDamage:0;
-    if(heavy>1){r.push(['Heavy attack, no crit',Math.round(hit*heavy*combo)]);
+    // Base damage from a Genesis perk skips the heavy multiplier
+    const heavy=(!build.attack||a.form)&&it.totalDamage?it.heavyAttackDamage/it.totalDamage:0;
+    if(heavy>1){r.push(['Heavy attack, no crit',Math.round(hit*(heavy*(base-evo.dmg)+evo.dmg)/base*combo)]);
       if(t['Heavy Attack Efficiency'])r.push(['Heavy attack efficiency',Math.round(Math.min(90,t['Heavy Attack Efficiency']))+'%'])}
   }
   for(const k of ['Status Damage','Status Duration'])if(t[k])r.push([k[0]+k.slice(1).toLowerCase(),signed(t[k])]);
@@ -275,7 +280,7 @@ let L={name:'My loadout',items:{}}, tab='Warframe', role='frame', swapRole=null,
 let restoring=false;
 const pageKey=s=>JSON.stringify(s,(k,v)=>['q','sort','n','y','back'].includes(k)?undefined:v);
 function record(state){if(!restoring&&history.state&&pageKey(history.state)!==pageKey(state))history.pushState(state,'')}
-const SCREENS=['arsenal','upgrade','codex','live','news','chart'];
+const SCREENS=['arsenal','upgrade','incarnon','codex','live','news','chart'];
 const show=id=>{for(const s of SCREENS)$(s).hidden=s!==id;
   if(id==='arsenal')record({s:'arsenal'});
   paintNav();
@@ -283,6 +288,7 @@ const show=id=>{for(const s of SCREENS)$(s).hidden=s!==id;
 function restore(state){
   restoring=true;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   if(state.s==='upgrade'&&build(state.role))openUpgrade(state.role);
+  else if(state.s==='incarnon'&&evoData(build(state.role)))openEvo(state.role);
   else if(state.s==='codex')openCodex(state.cx);
   else if(['live','news','chart'].includes(state.s))openPage(state.s);
   else{show('arsenal');renderArsenal()}
@@ -362,6 +368,7 @@ function renderArsenal(){
     c.append(m);
     c.onmouseenter=c.onfocusin=c.onclick=()=>{if(hover===r)return;hover=r;[...$('cards').children].forEach(x=>x.classList.toggle('on',x===c));preview()};
     return c}));
+  renderEvos();
   preview();
 }
 function preview(){
@@ -582,7 +589,7 @@ function renderStats(){
   if(adversary(B.item)&&!B.valence)$('out').prepend(el('p','Pick your valence bonus above so the damage is right.','bad'));
   const melee=isMelee(B);$('combolab').hidden=!usesCombo(B);$('combo').max=isMelee(B)?comboRule(B).max:13;
   // Condition Overload on melee; a few gun mods (Galvanized) count statuses too
-  $('statuslab').hidden=!melee&&!B.slots.some(s=>{const m=find(s.id);return m&&/per Status Type/i.test(statsAt(m,s.rank).join(' '))});
+  $('statuslab').hidden=!melee&&!evoCountsStatuses(B)&&!B.slots.some(s=>{const m=find(s.id);return m&&/per Status Type/i.test(statsAt(m,s.rank).join(' '))});
   const now=results(B); if(now.skipped.length){$('out').append(el('h3','Not counted'));now.skipped.forEach(x=>$('out').append(el('p',x,'dim')))}
   renderCoach();
 }
@@ -619,7 +626,7 @@ function render(){
   const side=[...B.slots.map((s,i)=>s.kind==='Arcane'?card(s,i):null),...B.slots.map((s,i)=>sideExilus(s)?card(s,i):null)].filter(Boolean);
   $('arcanes').replaceChildren(...side);$('arcanes').hidden=!side.length;
   document.querySelector('.up').classList.toggle('noside',!side.length);
-  renderValence();renderStats();renderList();
+  renderValence();renderEvoChip();renderStats();renderList();
 }
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:H,body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j};
 const say=m=>{$('status').textContent=m;clearTimeout(say.t);say.t=setTimeout(()=>$('status').textContent='',5000)};
@@ -628,11 +635,11 @@ let pull=null;
 const pullData=()=>{pull=post('/api/update',{});pull.catch(()=>{});return pull};
 async function loadData(){
   const grab=async u=>(await fetch(u)).json();
-  let [data,helm,stats]=await Promise.all(['/api/data','/abilities.json','/stats.json'].map(grab));
+  let [data,helm,stats,evos]=await Promise.all(['/api/data','/abilities.json','/stats.json','/incarnon.json'].map(grab));
   while(!data.Warframes.length){say('Downloading game data, first run only...');
     try{await (pull||pullData())}catch(e){say('Could not download game data: '+e.message+'. Trying again shortly.');await new Promise(r=>setTimeout(r,10000));pull=null}
     data=await grab('/api/data')}
-  D=data;HELM=helm;STATS=stats; // swapped in together, so nothing is drawn from half-loaded data
+  D=data;HELM=helm;STATS=stats;EVOS=evos.weapons; // swapped in together, so nothing is drawn from half-loaded data
   prep();$('ver').textContent='Data '+(D.version||'missing')}
 async function refresh(){await loadData();if(typeof badge==='function')badge()}
 async function loadSaved(){saved=await(await fetch('/api/builds')).json();await loadRivens();$('builds').replaceChildren(new Option('Load saved…',''),...saved.map((b,i)=>new Option(b.name,i)))}

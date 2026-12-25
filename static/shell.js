@@ -2,7 +2,7 @@
 
 // ---------- tabs ----------
 // add a page by giving it a row in PAGES (pages.js) and an id in SCREENS (app.js)
-const currentPage=()=>{const s=SCREENS.find(s=>!$(s).hidden);return s==='upgrade'?'arsenal':s};
+const currentPage=()=>{const s=SCREENS.find(s=>!$(s).hidden);return s==='upgrade'||s==='incarnon'?'arsenal':s};
 const HOUSE='M8 32 32 10 56 32M15 27v27h34V27M27 54V38h10v16';
 function paintNav(){
   const cur=currentPage();

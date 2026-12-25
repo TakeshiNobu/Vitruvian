@@ -6,6 +6,10 @@ https://github.com/420gaming420/wf-wiki-module-data
 static/status.js (status effect values and formulas)
 Taken from the wiki pages Status Effect, Damage/<type> Damage and Status Chance; reworded.
 
+static/incarnon.json (Incarnon evolutions)
+Taken from the wiki pages Incarnon, each Incarnon weapon and each Incarnon Genesis, and Module:Weapons/data;
+perk wording kept, with the effects also written as numbers the app can add up.
+
 Changes: reduced to output labels, formulas and inputs; wiki markup removed.
 
 Licensed CC BY-NC-SA 3.0: https://creativecommons.org/licenses/by-nc-sa/3.0/
