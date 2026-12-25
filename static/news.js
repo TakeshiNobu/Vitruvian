@@ -88,4 +88,5 @@ function toast(kind,text,go){
   const t=el('div',null,'toast'), b=btn('',()=>{t.remove();document.querySelectorAll('dialog[open]').forEach(d=>d.close());go()},'toastgo'), x=btn('✕',()=>t.remove(),'toastx');
   x.setAttribute('aria-label','Dismiss');b.append(el('small',kind),el('b',text));t.append(b,x);
   $('toasts').append(t);while($('toasts').children.length>4)$('toasts').firstChild.remove();
+  return t;
 }
