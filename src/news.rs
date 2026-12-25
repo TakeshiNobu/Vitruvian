@@ -1,10 +1,10 @@
-//! News: headlines from DE's world-state feed, and patch notes from the official forum's public RSS feed.
-//! Patch notes are reduced to plain text blocks, so no markup from the forum ever reaches the app's window.
+//! News: headlines from DE's world-state feed, and patch notes from warframe.com's public pages.
+//! Patch notes are reduced to plain text blocks, so no markup from the site ever reaches the app's window.
 use crate::codex::text;
 use serde_json::{json, Value};
 
-pub const NOTES: &str = "https://forums.warframe.com/forum/3-pc-update-notes.xml/";
-const MAX_NOTES: usize = 25;
+pub const INDEX: &str = "https://www.warframe.com/en/patch-notes/pc";
+const MAX_NOTES: usize = 60;
 const MAX_BLOCKS: usize = 4000; // a major update runs to about a thousand lines
 
 /// Only https links are passed on. Tracking tags are removed, since they would label us as the game's own launcher.
@@ -14,6 +14,7 @@ fn link(raw: &str) -> Option<String> {
     if !url.starts_with("https://") || url.contains(|c: char| c.is_whitespace() || c.is_control()) { return None; }
     let (url, hash) = match url.split_once('#') { Some((u, h)) => (u.to_string(), format!("#{h}")), None => (url, String::new()) };
     let Some((base, query)) = url.split_once('?') else { return Some(url + &hash) };
+    let query = query.replace("?utm_", "&utm_"); // some of DE's own links carry a second question mark
     let kept: Vec<&str> = query.split('&').filter(|p| !p.starts_with("utm_")).collect();
     Some(if kept.is_empty() { format!("{base}{hash}") } else { format!("{base}?{}{hash}", kept.join("&")) })
 }
@@ -63,15 +64,6 @@ fn unescape(s: &str) -> String {
     out + rest
 }
 
-/// The text inside the first <name> of an RSS item, with CDATA or escaping undone.
-fn field(item: &str, name: &str) -> String {
-    let (open, close) = (format!("<{name}"), format!("</{name}>"));
-    let Some(start) = item.find(&open).and_then(|i| item[i..].find('>').map(|j| i + j + 1)) else { return String::new() };
-    let body = item[start..].trim_start();
-    if let Some(cdata) = body.strip_prefix("<![CDATA[") { return cdata.split("]]>").next().unwrap_or("").to_string(); }
-    unescape(body.split(&close).next().unwrap_or(""))
-}
-
 /// Byte length of a tag that starts at the beginning of `s`, minding quoted attributes.
 fn tag_len(s: &str) -> usize {
     let mut quote = None;
@@ -94,7 +86,7 @@ impl Blocks {
         if self.bold == 0 && t.chars().any(char::is_alphanumeric) { self.plain = true; }
         self.line.push_str(&t);
     }
-    /// End the current line. A line that is entirely bold is how the forum writes its section titles.
+    /// End the current line. A line that is entirely bold is how patch notes write their section titles.
     fn flush(&mut self) {
         let line = self.line.split_whitespace().collect::<Vec<_>>().join(" ");
         self.line.clear();
@@ -107,7 +99,7 @@ impl Blocks {
     }
 }
 
-/// Forum HTML to [kind, text] blocks: "h" heading, "p" paragraph, "li" bullet with its depth.
+/// Patch notes HTML to [kind, text] blocks: "h" heading, "p" paragraph, "li" bullet with its depth.
 fn blocks(html: &str) -> Vec<Value> {
     let (mut b, mut rest) = (Blocks::default(), html);
     while let Some(at) = rest.find('<') {
@@ -139,19 +131,47 @@ fn blocks(html: &str) -> Vec<Value> {
     b.out
 }
 
-/// Patch notes in the RSS feed, newest first. None if this is not the feed we expect.
-pub fn notes(xml: &str) -> Option<Vec<Value>> {
-    let mut found: Vec<(i64, Value)> = xml.split("<item>").skip(1).filter_map(|item| {
-        let title = field(item, "title");
-        let url = link(&field(item, "link"))?;
-        let at = chrono::DateTime::parse_from_rfc2822(field(item, "pubDate").trim()).ok()?;
-        let id = Some(field(item, "guid")).filter(|g| !g.trim().is_empty()).unwrap_or_else(|| url.clone());
-        Some((at.timestamp(), json!({"id": id.trim(), "title": title.trim(), "link": url, "date": at.to_rfc3339(), "blocks": blocks(&field(item, "description"))})))
-    }).collect();
+/// A page's version part, such as "45-0-5", as used in patch notes addresses.
+pub fn is_version(id: &str) -> bool { !id.is_empty() && id.len() < 20 && id.bytes().all(|c| c.is_ascii_digit() || c == b'-') }
+
+fn between<'a>(s: &'a str, open: &str, close: &str) -> Option<&'a str> {
+    let start = s.find(open)? + open.len();
+    Some(&s[start..start + s[start..].find(close)?])
+}
+/// The words on the last line of a small piece of markup.
+fn label(html: &str) -> Option<String> { blocks(html).last().and_then(|b| b[1].as_str()).map(String::from) }
+fn date(html: &str) -> Value {
+    let found = html.find("<date").and_then(|i| between(&html[i..], ">", "</date>")).and_then(|d| chrono::NaiveDate::parse_from_str(d.trim(), "%b %d, %Y").ok());
+    found.map(|d| json!(d.format("%Y-%m-%d").to_string())).unwrap_or(Value::Null)
+}
+
+/// The index page: every update with its hotfixes, newest first. None if the page is not laid out as expected.
+pub fn index(html: &str) -> Option<Vec<Value>> {
+    let mut found: Vec<(Vec<u32>, Value)> = Vec::new();
+    let mut add = |id: &str, title: String, date: Value| {
+        if !is_version(id) || found.iter().any(|f| f.1["id"] == id) { return; }
+        found.push((id.split('-').filter_map(|n| n.parse().ok()).collect(), json!({"id": id, "title": title, "date": date, "link": format!("{INDEX}/{id}")})));
+    };
+    for record in html.split("<div class=\"record\">").skip(1) {
+        let id = between(record, "/patch-notes/pc/", "\"").unwrap_or("");
+        if let Some(title) = between(record, "<h3 class=\"title\">", "</h3>").and_then(label) { add(id, title, date(record)); }
+        for a in record.split("/patch-notes/pc/").skip(1) {
+            let Some((id, rest)) = a.split_once('"') else { continue };
+            if let Some(title) = between(rest, ">", "</a>").filter(|t| !t.trim_start().starts_with('<')).and_then(label) { add(id, title, Value::Null); }
+        }
+    }
     if found.is_empty() { return None; }
-    found.sort_by_key(|f| std::cmp::Reverse(f.0));
+    found.sort_by(|a, b| b.0.cmp(&a.0));
     found.truncate(MAX_NOTES);
     Some(found.into_iter().map(|f| f.1).collect())
+}
+
+/// One patch notes page, as (date, text blocks).
+pub fn page(html: &str) -> Option<(Value, Vec<Value>)> {
+    let detail = &html[html.find("id=\"detail\"")?..];
+    let body = detail[detail.find("<div class=\"content\">")?..].split("detail-navigation").next()?;
+    let text = blocks(body.rfind("<div").map(|end| &body[..end]).filter(|b| !b.is_empty()).unwrap_or(body));
+    if text.is_empty() { None } else { Some((date(detail), text)) }
 }
 
 #[cfg(test)]
@@ -180,21 +200,38 @@ mod tests {
     }
 
     #[test]
+    fn removes_only_tracking_tags() {
+        for (from, to) in [("https://a.b/?utm_x=1", "https://a.b/"), ("https://a.b/?v=1?utm_x=1", "https://a.b/?v=1"),
+            ("https://a.b/?v=1&utm_x=1&w=2", "https://a.b/?v=1&w=2"), ("https://a.b/?utm_x=1&w=2#c", "https://a.b/?w=2#c"), ("https://a.b/c&d", "https://a.b/c&d")] {
+            assert_eq!(link(from).as_deref(), Some(to));
+        }
+        assert_eq!(link("file:///c:/x"), None);
+    }
+
+    #[test]
+    fn reads_the_patch_notes_index() {
+        let html = r#"<a href="/patch-notes/pc/1-0-0">menu</a><div class="record"><a href="/patch-notes/pc/45-0-0"><figure></figure></a>
+<h3 class="title"><div class="tag pc"><span>pc</span></div> Update 45: Tau </h3><date>Dec 9, 2026</date><a href="/patch-notes/pc/45-0-0"><span>Read Patch Notes</span></a>
+<ul><li><a href="https://www.warframe.com/en/patch-notes/pc/45-0-10">Tau: Hotfix 45.0.10 &amp; more</a></li><li><a href="/patch-notes/pc/45-0-9" class="">Tau: Hotfix 45.0.9</a></li>
+<li><a href="/patch-notes/pc/../../x">Bad</a></li></ul></div>"#;
+        let out = index(html).unwrap();
+        assert_eq!(out.iter().map(|n| n["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Tau: Hotfix 45.0.10 & more", "Tau: Hotfix 45.0.9", "Update 45: Tau"]);
+        assert_eq!(out[2]["date"], "2026-12-09");
+        assert_eq!(out[0]["link"], "https://www.warframe.com/en/patch-notes/pc/45-0-10");
+        assert!(index("<html>blocked</html>").is_none());
+    }
+
+    #[test]
     fn reads_patch_notes_as_plain_text() {
-        let xml = r#"<?xml version="1.0"?><rss version="2.0"><channel><title>PC</title>
-<item><title>Tau: Hotfix 1 &amp; 1.1</title><link>https://forums.warframe.com/topic/1/</link><description><![CDATA[
+        let html = r#"<div class="content">menu</div><section id="detail"><h2>Update 45</h2><date class="date">Dec 17, 2026</date><div class="content">
 <p><img alt="a > b" src="x"><span style="font-size:20px"><strong>Changes</strong></span></p>
 <ul><li>First &amp; <b>best</b> &lt;script&gt;<ul><li>Nested&nbsp;one</li></ul></li></ul>
-<!-- <p>hidden</p> --><script>alert("no")</script><iframe src="y">z</iframe><p><b>Note:</b> costs 1 < 2</p>]]></description>
-<guid isPermaLink="false">1</guid><pubDate>Wed, 09 Dec 2026 21:27:13 +0000</pubDate></item>
-<item><title>Tau: Hotfix 2</title><link>https://forums.warframe.com/topic/2/</link><description>&lt;p&gt;Hello&lt;/p&gt;</description>
-<guid isPermaLink="false">2</guid><pubDate>Thu, 17 Dec 2026 21:27:13 +0000</pubDate></item></channel></rss>"#;
-        let out = notes(xml).unwrap();
-        assert_eq!(out[0]["title"], "Tau: Hotfix 2");
-        assert_eq!(out[0]["blocks"], json!([["p", "Hello"]]));
-        assert_eq!(out[1]["title"], "Tau: Hotfix 1 & 1.1");
-        assert_eq!(out[1]["blocks"], json!([["h", "Changes"], ["li", "First & best <script>", 1], ["li", "Nested one", 2], ["p", "Note: costs 1 < 2"]]));
-        assert!(notes("<html>blocked</html>").is_none());
+<!-- <p>hidden</p> --><script>alert("no")</script><iframe src="y">z</iframe><p><b>Note:</b> costs 1 < 2</p></div>
+<div class="ButtonGroup detail-navigation"><a>Discuss</a></div></section>"#;
+        let (day, text) = page(html).unwrap();
+        assert_eq!(day, "2026-12-17");
+        assert_eq!(json!(text), json!([["h", "Changes"], ["li", "First & best <script>", 1], ["li", "Nested one", 2], ["p", "Note: costs 1 < 2"]]));
+        assert!(page("<html>blocked</html>").is_none());
     }
 
     #[test]

@@ -145,24 +145,47 @@ impl Store {
         out
     }
 
-    /// Patch notes from the forum's RSS feed. Asked for only while the News page is open, at most every five
-    /// minutes, and kept on disk so the last copy can still be read offline. Without `id`, titles only.
+    /// Patch notes from warframe.com. Asked for only while the News page is open: the list at most every five
+    /// minutes, a page when it is opened. Read pages are kept on disk, so they still open offline.
     fn notes(&self, de: bool, force: bool, id: Option<&str>) -> Res<Value> {
         let mut tried = self.noted.lock().unwrap_or_else(|e| e.into_inner());
         let mut have = self.load("notes");
-        let age = epoch() - have["fetched"].as_f64().unwrap_or(0.0).max(tried.0);
-        if id.is_none() && de && age > if force { 30.0 } else { 300.0 } {
-            let got = self.get_within(news::NOTES, 30).and_then(|b| news::notes(&String::from_utf8_lossy(&b)).ok_or_else(|| "unexpected reply".into()));
+        let fetch = |url: &str| self.get_within(url, 30).map(|b| String::from_utf8_lossy(&b).into_owned());
+        if let Some(id) = id.filter(|id| news::is_version(id)) {
+            let note = have["notes"].as_array_mut().into_iter().flatten().find(|n| n["id"] == id).ok_or("not found")?;
+            // notes are often extended after release, so a page is read again after six hours
+            if de && epoch() - note["read"].as_f64().unwrap_or(0.0) > 21600.0 {
+                match fetch(&format!("{}/{id}", news::INDEX)).and_then(|h| news::page(&h).ok_or_else(|| "unexpected reply".into())) {
+                    Ok((date, blocks)) => {
+                        if !date.is_null() { note["date"] = date; }
+                        note["blocks"] = Value::Array(blocks);
+                        note["read"] = json!(epoch());
+                        let note = note.clone();
+                        self.save("notes", &have)?;
+                        return Ok(note);
+                    }
+                    Err(e) if note["blocks"].is_null() => return Err(e),
+                    Err(_) => {} // the copy we have is still good to read
+                }
+            }
+            return if note["blocks"].is_null() { Err("not downloaded yet".into()) } else { Ok(note.clone()) };
+        }
+        if de && epoch() - have["fetched"].as_f64().unwrap_or(0.0).max(tried.0) > if force { 30.0 } else { 300.0 } {
+            let got = fetch(news::INDEX).and_then(|h| news::index(&h).ok_or_else(|| "unexpected reply".into()));
             *tried = (epoch(), got.as_ref().err().map(|e| e.to_string()));
-            if let Ok(notes) = got {
+            if let Ok(mut notes) = got {
+                for n in &mut notes { // keep what was read before, unless the title shows it has grown
+                    if let Some(old) = have["notes"].as_array().into_iter().flatten().find(|o| o["id"] == n["id"]) {
+                        if n["date"].is_null() { n["date"] = old["date"].clone(); }
+                        n["blocks"] = old["blocks"].clone();
+                        n["read"] = if old["title"] == n["title"] { old["read"].clone() } else { json!(0) };
+                    }
+                }
                 have = json!({"fetched": epoch(), "notes": notes});
                 self.save("notes", &have)?;
             }
         }
-        if let Some(id) = id {
-            return have["notes"].as_array().into_iter().flatten().find(|n| n["id"] == id).cloned().ok_or_else(|| "not found".into());
-        }
-        for n in have["notes"].as_array_mut().into_iter().flatten() { if let Some(o) = n.as_object_mut() { o.shift_remove("blocks"); } }
+        for n in have["notes"].as_array_mut().into_iter().flatten() { if let Some(o) = n.as_object_mut() { o.shift_remove("blocks"); o.shift_remove("read"); } }
         Ok(json!({"fetched": have["fetched"], "notes": have["notes"], "error": tried.1}))
     }
 

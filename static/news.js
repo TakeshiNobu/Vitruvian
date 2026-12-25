@@ -1,19 +1,21 @@
-// News page and pop-ups. Headlines arrive with the live feed; patch notes come from the official forum's RSS feed.
+// News page and pop-ups. Headlines arrive with the live feed; patch notes come from warframe.com.
 let news=[], notes=null, notePick=null, notesBusy=false;
 const stored=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}};
 const newsAlerts=()=>stored('newsalerts')!=='off';
-const day=iso=>new Date(iso).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+const day=iso=>new Date(/T/.test(iso)?iso:iso+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
 const PATCH=/hot-?fix|\bupdate\b|patch notes/i;
 const outLink=(url,text,cls)=>{const a=el('a',text,cls);a.href=url;a.target='_blank';a.rel='noreferrer noopener';return a};
 const https=u=>typeof u==='string'&&u.startsWith('https://')?u:null;
+const picture=u=>/^https?:\/\/([\w-]+\.)*warframe\.com\//.test(u||'')?u.replace(/^http:/,'https:'):null; // pictures load from warframe.com only
 
 function openNews(){fetchLive();renderNews();loadNotes()}
 $('newsalerts').checked=newsAlerts();
 $('newsalerts').onchange=e=>{stored('newsalerts',e.target.checked?'on':'off');if(e.target.checked)fetchLive()};
 $('newsrefresh').onclick=()=>{fetchLive(true);loadNotes(true)};
 
-async function loadNotes(force){
-  if(notesBusy)return;
+let loading=null;
+const loadNotes=force=>loading||=fetchNotes(force).finally(()=>loading=null);
+async function fetchNotes(force){
   notesBusy=true;renderNews();
   try{const r=await fetch('/api/notes?de='+(deFeed()?1:0)+(force?'&force=1':''));notes=await r.json();if(!r.ok)throw Error(notes.error)}
   catch(e){notes={notes:null,error:e.message}}
@@ -23,7 +25,7 @@ async function loadNotes(force){
 }
 async function openNote(id){
   notePick=id;renderNews();
-  const box=$('note');
+  const box=$('note');box.replaceChildren(none('Loading...'));
   try{
     const r=await fetch('/api/notes?id='+encodeURIComponent(id)),n=await r.json();
     if(notePick!==id)return; // another one was picked meanwhile
@@ -33,9 +35,9 @@ async function openNote(id){
       if(kind==='li'){if(!ul){ul=el('ul');body.append(ul)}const li=el('li',text);li.style.setProperty('--depth',depth-1);ul.append(li)}
       else{ul=null;body.append(el(kind==='h'?'h3':'p',text))}
     }
-    const head=el('header');head.append(el('h2',n.title),el('span',day(n.date),'dim'));
-    if(https(n.link))head.append(outLink(n.link,'Open on the forum'));
-    if(!body.firstChild)body.append(none('This post has no text to show. Open it on the forum to read it.'));
+    const head=el('header');head.append(el('h2',n.title),el('span',n.date?day(n.date):'','dim'));
+    if(https(n.link))head.append(outLink(n.link,'Open on warframe.com'));
+    if(!body.firstChild)body.append(none('This post has no text to show. Open it on warframe.com to read it.'));
     box.replaceChildren(head,body);box.scrollTop=0;
   }catch(e){if(notePick===id)box.replaceChildren(none('Could not open these notes. '+e.message))}
 }
@@ -44,16 +46,16 @@ function renderNews(){
   const all=list(notes?.notes), nav=$('notelist');
   nav.replaceChildren(el('h3','Patch notes'),...all.map(n=>{const b=btn('',()=>openNote(n.id),'noterow'+(n.id===notePick?' on':''));
     if(n.id===notePick)b.setAttribute('aria-current','true');
-    b.append(el('b',n.title),el('small',day(n.date)));return b}));
+    b.append(el('b',n.title));if(n.date)b.append(el('small',day(n.date)));return b}));
   if(!all.length){
     const why=notesBusy||!notes?'Loading patch notes...':!deFeed()?'Patch notes come from Digital Extremes. Turn their feed on in About to load them.':'Could not load the patch notes. '+(notes.error||'');
     nav.append(none(why));
-    const p=none('You can read them on the official forum: ');p.append(outLink('https://forums.warframe.com/forum/3-pc-update-notes/','PC Update Notes'));
+    const p=none('You can read them on the official site: ');p.append(outLink('https://www.warframe.com/en/patch-notes/pc','Patch notes'));
     $('note').replaceChildren(p);
   }
-  $('newsstamp').textContent=notesBusy?'Checking...':notes?.fetched?'Patch notes from '+new Date(notes.fetched*1000).toLocaleString()+(notes.error?' (could not refresh)':''):'';
+  $('newsstamp').textContent=notesBusy?'Checking...':notes?.fetched?'Patch notes checked '+new Date(notes.fetched*1000).toLocaleString()+(notes.error?' (could not refresh)':''):'';
   $('headlines').replaceChildren(...(news.length?news.map(n=>{
-    const url=https(n.link), card=url?outLink(url,null,'headline'):el('div',null,'headline'), img=https(n.imageLink);
+    const url=https(n.link), card=url?outLink(url,null,'headline'):el('div',null,'headline'), img=picture(n.imageLink);
     if(img){const i=el('img');i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();i.src=img;card.append(i)}
     const t=el('div');t.append(el('b',n.message),el('small',day(n.date)));card.append(t);if(n.priority)card.classList.add('prio');return card})
     :[none(live?.data?'No headlines right now':live?.error?'Could not get headlines. '+live.error:'Loading headlines...')]));
@@ -72,9 +74,15 @@ function newsArrived(state){
   const build=state.data.build, was=stored('gamebuild');
   if(build)stored('gamebuild',build);
   if(!newsAlerts()||!Array.isArray(seen))return; // the first run only takes note of what is already there
-  for(const n of fresh.slice(0,3).reverse())toast(PATCH.test(n.message)?'Warframe update':'Priority news',n.message,()=>openPage('news'));
+  for(const n of fresh.slice(0,3).reverse())toast(PATCH.test(n.message)?'Warframe update':'Priority news',n.message,()=>readNews(n));
   if(build&&was&&build!==was&&!fresh.some(n=>PATCH.test(n.message)))toast('New game build','Warframe is now on build '+build+'. Patch notes may follow.',()=>openPage('news'));
   if(fresh.length&&!$('news').hidden)loadNotes(true);
+}
+// A headline that points at patch notes opens them here; the list may not have them yet, so it is asked for first.
+async function readNews(n){
+  const id=/\/patch-notes\/pc\/([\d-]+)/.exec(n.link||'')?.[1];
+  openPage('news');if(!id)return;
+  await loadNotes(true);if(list(notes?.notes).some(x=>x.id===id)&&notePick!==id)openNote(id);
 }
 function toast(kind,text,go){
   const t=el('div',null,'toast'), b=btn('',()=>{t.remove();document.querySelectorAll('dialog[open]').forEach(d=>d.close());go()},'toastgo'), x=btn('✕',()=>t.remove(),'toastx');

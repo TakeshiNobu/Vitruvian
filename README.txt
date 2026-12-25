@@ -22,8 +22,7 @@ WHAT IT TOUCHES
   Only its own folder, plus downloads of community game data (checked each start),
   live world info and news headlines from Digital Extremes' public feed or
   api.warframestat.us, and a check for app updates on GitHub. Opening News also
-  loads patch notes from the official forum (forums.warframe.com) and pictures
-  from warframe.com.
+  loads patch notes from the official site, and pictures, both from warframe.com.
   It never reads, launches or changes Warframe.
 
 WHILE GAMING
