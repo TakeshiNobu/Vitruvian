@@ -308,7 +308,7 @@ button.wide{width:100%;padding:9px;border-color:var(--gold);color:var(--gold-hi)
   /* the arcanes stand right beside the mods and the pair is centred; the spare space goes to both sides */
   #upgrade{--sw:calc(var(--cw) * var(--n) + 10px * (var(--n) - 1));--coach:0px}
   .up,.up.noside{grid-template-columns:300px minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(0,1fr)}
-  #stats{grid-column:1}#slots{grid-column:3;grid-row:1}#arcanes{grid-column:4;grid-row:1}
+  #stats{grid-column:1}#slots{grid-column:3;grid-row:1}#arcanes{grid-column:4;grid-row:1;align-self:start}
   #coachsw{grid-column:4/6;grid-row:1}
   .up.coaching,.up.coaching.noside{grid-template-columns:300px minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(0,1fr) clamp(300px,24vw,400px)}
   .up.coaching #collection,.up.coaching.noside #collection{grid-column:1/6}
@@ -319,7 +319,7 @@ button.wide{width:100%;padding:9px;border-color:var(--gold);color:var(--gold-hi)
   .up.coaching,.up.coaching.noside{grid-template-columns:0 minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(0,1fr) 320px;column-gap:12px}
   .up.coaching #stats{display:none}
 }
-@media(min-width:1001px) and (max-width:2100px){.up.coaching .csw small{display:none}.up.coaching .csw b{font-size:15px}#coachsw{gap:6px}.up.coaching #arcanes{justify-content:flex-start;padding-top:82px}}
+@media(min-width:1001px) and (max-width:2100px){.up.coaching .csw small{display:none}.up.coaching .csw b{font-size:15px}#coachsw{gap:6px}}
 @media(min-width:2400px) and (min-height:1200px){#coach{zoom:1.35}#coachsw{zoom:1.25}
   .up.coaching,.up.coaching.noside{grid-template-columns:300px minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(0,1fr) 540px}}
 @media(max-width:1000px){#coachsw,#coach{grid-column:auto;justify-self:stretch}#coachbody{max-height:70vh}}

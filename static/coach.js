@@ -346,17 +346,30 @@ function drawChips(m){
 }
 // Called whenever the numbers change. Does nothing while the coach is off.
 function renderCoach(){
+  alignArcanes();
   clearTimeout(coachTimer);if(!coachOn)return;
   coachTimer=setTimeout(drawCoach,120);
 }
+// The arcanes sit level with the middle of the mod rows. Frames and melee have an aura or stance row above those, guns do not.
+function alignArcanes(){
+  const box=$('arcanes'), slots=$('slots'), i=B?B.slots.findIndex(s=>s.kind==='Mod'):-1, j=B?B.slots.findLastIndex(s=>s.kind==='Mod'):-1;
+  const first=slots.querySelector('[data-i="'+i+'"]'), last=slots.querySelector('[data-i="'+j+'"]');
+  if($('upgrade').hidden)return;
+  if(innerWidth<=1000||box.hidden||!first||!last){box.style.marginTop=slots.style.marginTop='';return}
+  const from=first.offsetParent===slots?0:slots.offsetTop, top=first.offsetTop-from, end=last.offsetTop+last.offsetHeight-from, sw=$('coachsw');
+  // in a small window the switch stands above the arcanes; if centring would put them under it, both move down together
+  const clear=sw.offsetLeft<box.offsetLeft+box.offsetWidth?sw.offsetHeight+10:0, want=(top+end-box.offsetHeight)/2, down=Math.round(Math.max(0,clear-want));
+  slots.style.marginTop=down+'px';box.style.marginTop=Math.round(want+down)+'px';
+}
+const arcaneWatch=new ResizeObserver(alignArcanes);arcaneWatch.observe($('slots'));arcaneWatch.observe($('arcanes'));
 function setCoach(on){
   // measure, change the layout, then slide the slots and arcanes from where they were
-  const moving=[$('slots'),$('arcanes'),$('coachsw')], was=moving.map(x=>x.getBoundingClientRect().left), calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  coachOn=on;coachSave('coach',on?'on':'off');applyCoach();
+  const moving=[$('slots'),$('arcanes'),$('coachsw')], was=moving.map(x=>x.getBoundingClientRect()), calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  coachOn=on;coachSave('coach',on?'on':'off');applyCoach();alignArcanes();
   if(on)drawCoach();else{coachNow=null;document.querySelectorAll('.ctag').forEach(x=>x.remove());drawChips(null);if(coachChip){coachChip='';renderList()}}
   if(calm)return;
   const ease={duration:320,easing:'cubic-bezier(.2,.7,.2,1)'};
-  moving.forEach((x,i)=>{const d=was[i]-x.getBoundingClientRect().left;if(d)x.animate([{transform:'translateX('+d+'px)'},{transform:'none'}],ease)});
+  moving.forEach((x,i)=>{const r=x.getBoundingClientRect(), d=was[i].left-r.left, y=was[i].top-r.top;if(d||y)x.animate([{transform:'translate('+d+'px,'+y+'px)'},{transform:'none'}],ease)});
   if(on)$('coach').animate([{transform:'translateX(110%)',opacity:0},{transform:'none',opacity:1}],ease);
 }
 function applyCoach(){
