@@ -229,19 +229,19 @@ const pickable=c=>D[c].filter(x=>x.type!=='Zaw Component'&&!x.bound).sort((a,b)=
 function equip(r,cat,name){
   const c=fresh(cat,name); L.items[r]={active:0,names:[],configs:[c,structuredClone(c),structuredClone(c)]}; delete pins[r];
 }
-const TYPE={ // colour, glyph path
-  impact:['#8fb3c9','M3 8.5 9 3l4.5 1.5L16.5 8l-6 5.5zM12.5 10.5l8 9.5',1],puncture:['#c9c9a0','M4 20 19 5M19 5h-7M19 5v7M5 13l6 6'],slash:['#e0605a','M19.5 3C18 12 12.5 18 4 20.5C12.5 22 22 16 19.5 3z',1],
+const TYPE={ // colour, glyph path after the game's own symbol, 1 when it is filled in
+  impact:['#8fb3c9','M9.5 4.5 13 2.5 21.5 11 19.5 14.5 16 11 5.5 21.5 2.5 18.5 13 8z',1],puncture:['#c9c9a0','M5 2.5 19 21.5M5.6 16A8.6 4 -30 1 0 18.4 8A8.6 4 -30 1 0 5.6 16'],slash:['#e0605a','M4.5 2.5C3 12 10 20.5 21.5 21.5C13 18 8.5 12 8.5 4z',1],
   heat:['#ff8a3c','M12 3c1 5 7 7 6 12a6 6 0 0 1-12 0c0-3 2-4 3-7 2 2 3 3 3 5 1-3 1-6 0-10'],cold:['#7fd4ff','M12 2v20M3 7l18 10M21 7 3 17'],
-  electricity:['#b98cff','M14 2 5 14h6l-2 8 10-13h-6z'],toxin:['#6fd46f','M12 3c5 6 7 9 7 12a7 7 0 0 1-14 0c0-3 2-6 7-12M9 15h.1M15 15h.1'],
-  blast:['#d9534f','M12 2v6M12 16v6M2 12h6M16 12h6M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4'],radiation:['#e8d24a','M12 12 8 4h8zM12 12l9 1-4 7zM12 12l-5 8-4-7z'],
-  gas:['#4fc7a5','M7 17a4 4 0 1 1 1-8 5 5 0 0 1 9 1 3.5 3.5 0 1 1 0 7z'],magnetic:['#6f8cff','M6 3v9a6 6 0 0 0 12 0V3M6 7h4M14 7h4'],
-  viral:['#d46fc0','M12 8a4 4 0 1 0 .1 0M12 2v6M12 16v6M3 7l6 3M15 14l6 3M3 17l6-3M15 10l6-3'],corrosive:['#a8d043','M5 8h14l-3 6H8zM9 17v3M15 17v4M12 16v2'],
-  tau:['#ff6fa8','M2 12q10-12 20 0q-10 12-20 0M12 12h.1'],bind:['#c9a3ff','M12 12c0-3 4-3 4 0s-7 5-8 0 5-9 10-6 3 11-4 13'],
-  marrow:['#ff9db5','M12 3v18M6 7l6 5 6-5M6 17l6-5 6 5'],rend:['#ff5f7a','M4 20 10 4M10 20 16 4M16 20l5-13'],void:['#9a8cff','M12 3a9 9 0 1 0 .1 0M12 8a4 4 0 1 0 .1 0']};
+  electricity:['#b98cff','M14.5 2 5 13.5h5.5l-2.5 8.5L19 9.5h-6z',1],toxin:['#6fd46f','M12 2.5a8.5 7.8 0 0 1 8.5 7.8c0 3-1.5 4.7-3.3 5.7v4.5h-2.7v-2.5h-1.5v2.5h-2v-2.5H9.5v2.5H6.8V16c-1.8-1-3.3-2.7-3.3-5.7A8.5 7.8 0 0 1 12 2.5zM8.6 8.8a2.2 2.4 0 1 0 .1 0zM15.3 8.8a2.2 2.4 0 1 0 .1 0z',1],
+  blast:['#d9534f','M12 1L13.3 8.86L17.3 6.7L15.1 10.7L23 12L15.1 13.3L17.3 17.3L13.3 15.1L12 23L10.7 15.1L6.7 17.3L8.86 13.3L1 12L8.86 10.7L6.7 6.7L10.7 8.86z',1],radiation:['#e8d24a','M13.8 8.88L17.4 2.65A10.8 10.8 0 0 1 22.8 12L15.6 12A3.6 3.6 0 0 0 13.8 8.88zM13.8 15.1L17.4 21.4A10.8 10.8 0 0 1 6.6 21.4L10.2 15.1A3.6 3.6 0 0 0 13.8 15.1zM8.4 12L1.2 12A10.8 10.8 0 0 1 6.6 2.65L10.2 8.88A3.6 3.6 0 0 0 8.4 12zM12 10.2a1.8 1.8 0 1 0 .1 0z',1],
+  gas:['#4fc7a5','M5 9a7 6.5 0 0 1 14 0v4l-3.5 6h-7L5 13zM8.8 8.5a1.5 1.5 0 1 0 .1 0M15.1 8.5a1.5 1.5 0 1 0 .1 0M12 13.5a2 2 0 1 0 .1 0'],magnetic:['#6f8cff','M21 4.5H11a7.5 7.5 0 0 0 0 15h10V15H11a3 3 0 0 1 0-6h10zM17 4.5V9M17 15v4.5'],
+  viral:['#d46fc0','M6 13 13 6a3.5 3.5 0 0 1 5 5L11 18a3.5 3.5 0 0 1-5-5zM8.5 10.5 6.5 8.5M12 7 10 5M18.5 6 20.5 4M19 9.5l2.5.5M15.5 13.5l2 2M12.5 17l1.5 2.5M5.5 18.5l-2 2M5 14.5 2.5 14M11.5 12.5h.1'],corrosive:['#a8d043','M12 2C15 6 16.5 8 16.5 10.2a4.5 4.5 0 0 1-9 0C7.5 8 9 6 12 2zM2.5 9.5h3.5c0 9.5 12 9.5 12 0h3.5c0 16-19 16-19 0z',1],
+  tau:['#ff6fa8','M12 8.5l2.5 3.5-2.5 3.5-2.5-3.5zM8 6.5a7 7 0 0 0 0 11M16 6.5a7 7 0 0 1 0 11M12 2v2.5M12 19.5V22M1.5 12h1.5M21 12h1.5M4 4l1.5 1.5M20 4l-1.5 1.5M4 20l1.5-1.5M20 20l-1.5-1.5'],bind:['#c9a3ff','M12 10Q8.24 4.94 15.9 2.45M13.7 11Q16.2 5.22 22.2 10.6M13.7 13Q20 12.3 18.3 20.1M12 14Q15.8 19.1 8.14 21.5M10.3 13Q7.76 18.8 1.8 13.4M10.3 11Q4 11.7 5.66 3.88'],
+  marrow:['#ff9db5','M12 0.7L14 3.52L15.9 4.25L19.3 3.34L18.9 6.76L20 8.6L23.1 10L20.7 12.5L20.3 14.5L21.8 17.6L18.4 17.9L16.7 19.3L15.9 22.6L13.1 20.6L10.9 20.6L8.14 22.6L7.26 19.3L5.64 17.9L2.21 17.7L3.68 14.5L3.31 12.5L0.872 10L3.99 8.6L5.05 6.76L4.74 3.34L8.05 4.25L10 3.52zM12 5.4a6.6 6.6 0 1 0 .1 0zM12.5 7.6a4.4 4.4 0 1 1-4.9 5.6c1.8 1.1 4.2.5 4.7-1.3.4-1.6-.7-2.9-2.3-2.7.6-.9 1.5-1.5 2.5-1.6z',1],rend:['#ff5f7a','M12 2.5a9.5 9.5 0 1 0 .1 0M6.5 9c3-2.5 6 2 11-1.5M6 13.2c4-2.5 7 2 12-1.5M8.5 17c2.5-1.5 4.5 1 7.5-1'],void:['#9a8cff','M14 1.5C8.5 6 8.5 9 12.5 12.5C15.5 15.2 14.5 18 10.5 22.5C18 19.5 19 14.5 15 11C12.3 8.5 12.3 5.5 14 1.5zM9.5 7.5C5.5 11.5 6 16.5 9.5 19C8.8 16 9.2 14 11.2 12.2C9.8 10.8 9.3 9.5 9.5 7.5z',1]};
 const PAIR={blast:['heat','cold'],radiation:['heat','electricity'],gas:['heat','toxin'],magnetic:['cold','electricity'],viral:['cold','toxin'],corrosive:['electricity','toxin'],bind:['impact','tau'],marrow:['puncture','tau'],rend:['slash','tau']};
 function glyph(k){
   const [c,d,solid]=TYPE[k], s=el('span',null,'st');s.title=k;
-  s.innerHTML='<svg viewBox="0 0 24 24" fill="'+(solid?c:'none')+'" stroke="'+c+'" stroke-width="'+(solid?1.8:2.4)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';return s;
+  s.innerHTML='<svg viewBox="0 0 24 24" fill="'+(solid?c:'none')+'" stroke="'+c+'" stroke-width="'+(solid?.8:2)+'" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';return s;
 }
 function statLabel(k){
   const td=el('td'), type=k.endsWith(' per hit')&&k.slice(0,-8);
