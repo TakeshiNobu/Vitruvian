@@ -209,7 +209,7 @@ let L={name:'My loadout',items:{}}, tab='Warframe', role='frame', swapRole=null,
 let restoring=false;
 const pageKey=s=>JSON.stringify(s,(k,v)=>['q','sort','n','y','back'].includes(k)?undefined:v);
 function record(state){if(!restoring&&history.state&&pageKey(history.state)!==pageKey(state))history.pushState(state,'')}
-const SCREENS=['arsenal','upgrade','codex','live','chart'];
+const SCREENS=['arsenal','upgrade','codex','live','news','chart'];
 const show=id=>{for(const s of SCREENS)$(s).hidden=s!==id;
   if(id==='arsenal')record({s:'arsenal'});
   paintNav();
@@ -218,7 +218,7 @@ function restore(state){
   restoring=true;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   if(state.s==='upgrade'&&build(state.role))openUpgrade(state.role);
   else if(state.s==='codex')openCodex(state.cx);
-  else if(['live','chart'].includes(state.s))openPage(state.s);
+  else if(['live','news','chart'].includes(state.s))openPage(state.s);
   else{show('arsenal');renderArsenal()}
   restoring=false;
 }

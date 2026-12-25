@@ -8,6 +8,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     asset!("status.js", "text/javascript; charset=utf-8"),
     asset!("codex.js", "text/javascript; charset=utf-8"),
     asset!("pages.js", "text/javascript; charset=utf-8"),
+    asset!("news.js", "text/javascript; charset=utf-8"),
+    asset!("news.css", "text/css; charset=utf-8"),
     asset!("shell.js", "text/javascript; charset=utf-8"),
     asset!("theme.css", "text/css; charset=utf-8"),
     asset!("fonts/cormorant-garamond-latin-500-italic.woff2", "font/woff2"),
