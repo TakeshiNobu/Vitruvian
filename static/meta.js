@@ -1,7 +1,8 @@
 // The coach's "meta build": searches every mod for the highest score the calculator can reach, then plans the forma it needs.
 // It is this app's own maths, not a community ranking, and the screen says so.
 // Bonuses that need an unusual state (low health, invisibility, frozen enemies) are left out of the search.
-const META_SKIP=['Final Act','Arcane Camisado','Arcane Crepuscular','Arcane Ice Storm','Arcane Sculptor','Arcane Impetus','Peaceful Provocation','Spellbound Harvest',"Warrior's Rest",'Anchored Glide','Controlled Slide'];
+const META_SKIP=['Final Act','Arcane Camisado','Arcane Crepuscular','Arcane Ice Storm','Arcane Sculptor','Arcane Impetus','Peaceful Provocation','Spellbound Harvest',"Warrior's Rest",'Anchored Glide','Controlled Slide',
+  'Secondary Outburst']; // it spends combo built with a melee weapon
 const META_COMBO=12, META_STATUSES=3;
 const stripped=b=>({...b,slots:b.slots.map(s=>({...s,id:null,rank:0}))});
 // run the calculator the way a build plays once it is going, then put the user's switches back
@@ -51,6 +52,12 @@ function statusDps(b){
 const formaCost=p=>p==='umbra'?3:1; // Umbra Forma is far rarer, so the plan spends one only when it must
 const canForma=(s,m)=>!!m.polarity&&(m.polarity!=='umbra'||(s.kind==='Mod'&&(B.cat==='Warframes'||B.cat==='Melee')));
 const matched=(s,m)=>canForma(s,m)?m.polarity:s.pol;
+// Stances add capacity and nothing the calculator can score, so take one whose polarity matches the slot, which doubles it.
+function withStance(b){
+  const i=b.slots.findIndex(s=>s.kind==='Stance');if(i<0||b.slots[i].id||locked(b.slots[i]))return b;
+  const all=MODS.filter(m=>fits(m,'Stance')), m=all.find(m=>m.polarity===b.slots[i].pol)||all[0];
+  return m?withSlot(b,i,m):b;
+}
 const roomFor=()=>60+builtIn(); // with a reactor or catalyst
 // can these mods fit at all, with every slot polarized for the mod in it?
 const canFit=b=>b.slots.reduce((n,s)=>{const m=find(s.id);return m&&s.kind!=='Arcane'?n+drain({...s,pol:matched(s,m)}):n},0)<=roomFor();
@@ -86,6 +93,7 @@ function metaBuild(b,model,goal){return atFull(()=>{
   for(const kind of ['Aura','Exilus','Mod','Arcane'])pool[kind]=[...candidates(out,kind,false),...(kind==='Arcane'?ARC.filter(m=>fits(m,'Arcane')):[])].filter(m=>!META_SKIP.includes(m.name)&&(kind==='Arcane')===ARC.includes(m)&&!/^Exilus/.test(m.name));
   const open=out.slots.map((s,i)=>i).filter(i=>pool[out.slots[i].kind]&&!locked(out.slots[i]));
   const others=(x,i)=>new Set(x.slots.flatMap((s,n)=>n!==i&&s.id?[oneOf(find(s.id))]:[]));
+  if(isMelee(b)&&!lockedStance()){const x=withStance(out);if(x!==out){out=x;notes.push('The stance is picked for the capacity it adds. Use any other that fits if you prefer its moves.')}}
   let now=score(out);
   const bestAt=i=>{const used=others(out,i);let best=null;
     for(const m of pool[out.slots[i].kind]){if(used.has(oneOf(m)))continue;const x=withSlot(out,i,m), v=score(x);if(v>now+1e-6&&(!best||v>best.v)&&canFit(x))best={v,x}}return best};
@@ -108,7 +116,6 @@ function metaBuild(b,model,goal){return atFull(()=>{
     why.set(m.uniqueName,model.diff(withSlot(plan.b,i,null),plan.b).slice(0,3).join(', ')||statsAt(m,s.rank).join(' · '))}
   const gains=model.diff(stripped(b),plan.b);
   if(model.kind==='weapon'&&goal==='status'){const x=statusDps(plan.b), y=statusDps(stripped(b));gains.unshift('Hits and status damage '+(x.total/Math.max(1,y.total)).toFixed(1)+' times the unmodded weapon')}
-  if(isMelee(b)&&!lockedStance())notes.push('Stances are not in the game data here. Yours adds capacity, so you may need less forma than this.');
   if(model.kind==='frame'){const aug=MODS.filter(m=>m.compatName===plain(b.item)&&/ Augment/.test(maxText(m)));
     if(aug.length)notes.push('Ability augments cannot be scored, so none are in here: '+listText(aug.map(m=>m.name))+'. If your play style needs one, swap it in.')}
   return {...plan,why,gains,notes,shards:model.kind==='frame'?bestShards(plan.b,score):[]};
