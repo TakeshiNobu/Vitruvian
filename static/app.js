@@ -242,15 +242,16 @@ function results(build){
     r.push(['Combo duration',build.item==='Xoris'?'No limit':+last.toFixed(1)+'s']);
     if(t['Combo Count Chance'])r.push(['Combo count chance',signed(t['Combo Count Chance'])]);
     // a heavy attack is the only hit the combo multiplies: weapon damage x its heavy multiplier x combo
-    const heavy=!build.attack&&it.totalDamage?it.heavyAttackDamage/it.totalDamage:0;
-    if(heavy>1){r.push(['Heavy attack, no crit',Math.round(hit*heavy*combo)]);
+    // Base damage from a Genesis perk skips the heavy multiplier
+    const heavy=(!build.attack||a.form)&&it.totalDamage?it.heavyAttackDamage/it.totalDamage:0;
+    if(heavy>1){r.push(['Heavy attack, no crit',Math.round(hit*(heavy*(base-evo.dmg)+evo.dmg)/base*combo)]);
       if(t['Heavy Attack Efficiency'])r.push(['Heavy attack efficiency',Math.round(Math.min(90,t['Heavy Attack Efficiency']))+'%'])}
   }
   for(const k of ['Status Damage','Status Duration'])if(t[k])r.push([k[0]+k.slice(1).toLowerCase(),signed(t[k])]);
   for(const [k,v] of Object.entries(dmg))r.push([k+' per hit',+v.toFixed(1)]);
   r.push(['Total per hit',+hit.toFixed(1)]);
   for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient','Techrot','Scaldra'])if(t['Damage to '+f])r.push(['Burst DPS vs '+f,Math.round(shot*rate*(1+p('Damage to '+f)))]);
-  return {r,skipped,calc:{t,sources,base,scale,dmg,hit,sc,cm,rate,raw}};
+  return {r,skipped,calc:{t,sources,base,scale,dmg,hit,sc,cm,rate}};
 }
 
 

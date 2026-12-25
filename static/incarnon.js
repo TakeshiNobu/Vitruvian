@@ -192,7 +192,7 @@ function evoTag([text,fx,why],tier){
 }
 // bonuses typed in by hand before this screen existed would count twice
 function evoTwice(b){
-  const have=new Map(), say2=(k,v)=>have.set((v>0?'+':'')+ +v.toFixed(2)+'|'+k.toLowerCase(),1), from=[];
+  const from=[];
   for(const p of evoPicks(b))for(const [,fx] of p[1])for(const [kind,key,v,o={}] of fx||[]){
     const name={cc:'Critical Chance',sc:'Status Chance',cm:'Critical Damage'}[key]||(kind==='m'?key:'');if(!name)continue;
     for(const x of [v,v*(o.x||1)]){const n=kind==='m'||key!=='cm'?x:x*100;from.push([(n>0?'+':'')+ +n.toFixed(2)+'|'+name.toLowerCase(),p[0]])}
@@ -210,34 +210,34 @@ function evoWarn(b){
   return [d];
 }
 // base stats and the Incarnon Form side by side with what the picks change, then the same with your mods
-const EVOROWS=['Fire rate','Attack speed','Magazine','Reload','Multishot','Critical chance','Critical multiplier','Status chance'];
+const EVOROWS=['Fire rate','Attack speed','Magazine','Reload','Multishot','Critical chance','Critical multiplier','Status chance','Initial combo','Combo duration','Combo count chance','Heavy attack efficiency','Range','Wind-up'];
 function evoStats(){
   const b=build(evo.role), it=D[b.cat].find(x=>x.name===b.item), w=evoData(b), all=attacks(it), forms=all.flatMap((a,i)=>a.form?[i]:[]);
   const at=(x,i,mods)=>results(mods?{...x,attack:i}:{...bare(x),attack:i}), plainEvo={...b,evo:{}};
   let from=plainEvo, to=b;
   if(evo.try){from=b;to={...b,evo:{...b.evo,on:true,[evo.tier+1]:evo.try}}}
   const P=el('div'), val=v=>typeof v==='number'?v.toLocaleString():v;
-  const row=(t,k,x,y)=>{if(y===undefined&&x===undefined)return;const tr=el('tr'), td=el('td'), c=x!==undefined&&y!==undefined&&x!==y?effect(k==='Wind-up'?'Reload':k,y,x):'';
-    if(c)td.append(el('span',val(x),'was'),' \u25b8 ',el('b',val(y),c));else td.append(val(y??x));
-    tr.append(/ per hit$/.test(k)?statLabel(k):el('td',k),td);t.append(tr)};
-  const table=(title,rows)=>{const t=el('table'), h=el('tr'), th=el('th',title);th.colSpan=2;h.append(th);t.append(h);rows(t);P.append(t)};
-  const list=(t,i,mods)=>{const x=new Map(at(from,i,mods).r), y=new Map(at(to,i,mods).r);
-    if(mods){for(const k of ['Burst DPS','Average DPS (hits only)','Sustained DPS',all[i].form&&'Damage per full charge'])if(k)row(t,k,x.get(k),y.get(k));return}
-    for(const k of EVOROWS)if(!(k==='Multishot'&&x.get(k)==='1.00'&&y.get(k)==='1.00'))row(t,k,x.get(k),y.get(k));
-    if(all[i].charge)row(t,'Rounds per full charge',all[i].charge,all[i].charge);
-    for(const k of new Set([...x.keys(),...y.keys()]))if(/ per hit$/.test(k)&&k!=='Total per hit')row(t,k,x.get(k),y.get(k));
-    row(t,'Total',x.get('Total per hit'),y.get('Total per hit'))};
-  // melee reach, combo and wind-up are not part of the damage numbers, so they are added up here
-  const melee=(t,form)=>{if(b.cat!=='Melee')return;
-    const sum=(x,k)=>[...(form?w.t[0]:[]),...evoPicks(x)].flatMap(p=>p[1]).flatMap(l=>l[1]||[]).filter(f=>f[0]==='i'&&f[1]===k).reduce((s,f)=>s+f[2],0);
-    const pair=(k,label,base,f)=>{if(base)row(t,label,f(base,sum(from,k)),f(base,sum(to,k)))};
-    pair('range','Range',it.range,(v,n)=>(v+n).toFixed(1)+'m');pair('comboDur','Combo duration',it.comboDuration,(v,n)=>(v+n).toFixed(0)+'s');pair('windUp','Wind-up',it.windUp,(v,n)=>(v/(1+n/100)).toFixed(2)+'s')};
-  const own=all[b.attack||0]&&!all[b.attack||0].form?b.attack||0:0;
+  const cell=(k,x,y)=>{const td=el('td'), c=x!==undefined&&y!==undefined&&x!==y?effect(k==='Wind-up'?'Reload':k,y,x):'';
+    if(c)td.append(el('span',val(x),'was'),' \u25b8 ',el('b',val(y),c));else td.append(val(y??x??'\u2013'));return td};
+  // one column per attack: `cols` holds [before, after] pairs of stat maps
+  const row=(t,k,cols,label=k)=>{if(cols.every(([x,y])=>x.get(k)===undefined&&y.get(k)===undefined))return;
+    const tr=el('tr');tr.append(/ per hit$/.test(k)&&TYPE[k.slice(0,-8)]?statLabel(k):el('td',label),...cols.map(([x,y])=>cell(k,x.get(k),y.get(k))));t.append(tr)};
+  const table=heads=>{const t=el('table'), h=el('tr');h.append(...heads.map(x=>el('th',x)));t.append(h);P.append(t);return t};
+  const own=all[b.attack||0]&&!all[b.attack||0].form?b.attack||0:0, main=[own,...forms.slice(0,1)], formName=i=>all[i].name.replace(/^Auto Radial Attack$/,'Incarnon Form blast');
+  // reach and wind-up are not part of the damage numbers, so they are added up here
+  const sum=(x,k,form)=>[...(form?w.t[0]:[]),...evoPicks(x)].flatMap(p=>p[1]).flatMap(l=>l[1]||[]).filter(f=>f[0]==='i'&&f[1]===k).reduce((s,f)=>s+f[2],0);
+  const stats=(x,i)=>{const m=new Map(at(x,i).r);if(m.get('Multishot')==='1.00')m.delete('Multishot');
+    if(b.cat==='Melee'){if(it.range)m.set('Range',(it.range+sum(x,'range',all[i].form)).toFixed(1)+'m');if(it.windUp)m.set('Wind-up',(it.windUp/(1+sum(x,'windUp',all[i].form)/100)).toFixed(2)+'s')}
+    return m};
+  const pairs=(list,mods)=>list.map(i=>mods?[new Map(at(from,i,1).r),new Map(at(to,i,1).r)]:[stats(from,i),stats(to,i)]);
+  const damage=(t,cols)=>{for(const k of new Set(cols.flat().flatMap(m=>[...m.keys()])))if(/ per hit$/.test(k)&&TYPE[k.slice(0,-8)])row(t,k,cols);row(t,'Total per hit',cols,'Total')};
+  const modded=(t,cols)=>{for(const k of ['Burst DPS','Average DPS (hits only)','Sustained DPS','Damage per full charge','Heavy attack, no crit'])row(t,k,cols,k.replace(' (hits only)','').replace('per full charge','per charge'))};
   P.append(el('p',evo.try?'If you '+(evoPick(b,evo.tier)?.[0]===evo.try?'keep ':'pick ')+evo.try+':':evoPicks(b).length?'What your picks change:':'Nothing picked yet.','evohead'));
-  table('Base stats'+(all.length-forms.length>1&&b.cat!=='Melee'?', '+all[own].name.toLowerCase():''),t=>{list(t,own);melee(t)});
-  for(const i of forms)table(all[i].name.replace(/^Auto Radial Attack$/,'Incarnon Form blast'),t=>{list(t,i);if(i===forms[0])melee(t,true)});
-  table('With your mods',t=>{t.append(el('tr'));list(t,own,true)});
-  for(const i of forms)table(all[i].name.replace(/^Auto Radial Attack$/,'Incarnon Form blast')+' with your mods',t=>list(t,i,true));
+  let t=table(['Without mods',all.length-forms.length>1&&b.cat!=='Melee'?all[own].name:'Base','Incarnon'].slice(0,main.length+1)), cols=pairs(main);
+  for(const k of EVOROWS)row(t,k,cols);
+  row(t,'Rounds per full charge',cols,'Rounds per charge');damage(t,cols);
+  t=table(['With your mods','Base','Incarnon'].slice(0,main.length+1));modded(t,pairs(main,1));
+  for(const i of forms.slice(1)){t=table([formName(i),'']);const c=pairs([i]);for(const k of ['Critical chance','Critical multiplier','Status chance'])row(t,k,c);damage(t,c);modded(t,pairs([i],1).map(p=>p.map(m=>new Map([...m].filter(([k])=>k==='Burst DPS')))))}
   const top=$('evostats').scrollTop, lab=el('label'), box=el('input'), n=el('label','Statuses on target '), num=el('input',null,'num');
   box.type='checkbox';box.checked=$('cond').checked;box.onchange=()=>{$('cond').checked=box.checked;evoStats()};lab.append(box,' Conditional bonuses at max');
   Object.assign(num,{type:'number',min:0,max:10,value:$('statuses').value});num.onchange=()=>{$('statuses').value=num.value;evoStats()};n.append(num);
