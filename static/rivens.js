@@ -4,7 +4,7 @@ const RIVEN_TOP=8;
 // what kind of riven the weapon on screen takes, as the game data names it; empty when it takes none
 function rivenKind(b=B){
   const it=b&&D[b.cat]?.find(x=>x.name===b.item);
-  if(!it||it.bound||it.productCategory==='OperatorAmps')return '';
+  if(!it||it.bound||it.claws||it.productCategory==='OperatorAmps')return '';
   if(b.cat==='Primary')return it.type==='Shotgun'?'LotusShotgunRandomModRare':'LotusRifleRandomModRare';
   if(b.cat==='Secondary')return 'LotusPistolRandomModRare';
   if(b.cat==='Melee')return 'PlayerMeleeWeaponRandomModRare';
