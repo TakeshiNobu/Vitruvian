@@ -17,6 +17,8 @@ UPDATING THE APP
 
 BRING YOUR OLD BUILDS OVER
   Copy the "builds" folder from your old ArsenalPlanner folder into this folder.
+  Your rivens are in "builds\rivens", so they come along with it. Deleted and
+  changed ones are kept in "builds\history".
 
 WHAT IT TOUCHES
   Only its own folder, plus downloads of community game data (checked each start),

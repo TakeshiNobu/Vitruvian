@@ -221,8 +221,13 @@ impl Store {
         Ok(json!({"updated": updated, "version": v, "problems": problems}))
     }
 
-    fn builds(&self) -> Value {
-        let mut paths: Vec<PathBuf> = std::fs::read_dir(self.root.join("builds")).into_iter().flatten()
+    fn builds(&self) -> Value { Self::folder(&self.root.join("builds")) }
+    /// Rivens live in their own folder inside `builds`, so copying or backing up `builds` takes them along.
+    fn rivens(&self) -> Value { Self::folder(&self.root.join("builds").join("rivens")) }
+
+    /// Every readable .json file directly inside a folder, in name order.
+    fn folder(dir: &std::path::Path) -> Value {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten()
             .filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
         paths.sort();
         Value::Array(paths.iter().filter_map(|p| serde_json::from_slice(&std::fs::read(p).ok()?).ok()).collect())
@@ -254,6 +259,19 @@ impl Store {
                 let (file, trash) = (builds.join(format!("{name}.json")), builds.join("history"));
                 std::fs::create_dir_all(&trash)?;
                 if file.exists() { std::fs::rename(&file, trash.join(format!("{name} deleted {}.json", epoch() as u64)))?; }
+                Ok(json!({"ok": true}))
+            }
+            "/api/riven" | "/api/rivendelete" => {
+                let id = riven_id(codex::text(&body, "id"))?;
+                let (file, old) = (builds.join("rivens").join(format!("{id}.json")), builds.join("history"));
+                let gone = path == "/api/rivendelete";
+                if !gone && (codex::text(&body, "weapon").is_empty() || !body["stats"].is_array()) { return Err("not a riven".into()); }
+                if file.exists() { // edits and deletes both leave the previous copy behind
+                    std::fs::create_dir_all(&old)?;
+                    std::fs::copy(&file, old.join(format!("riven {id} {}.json", now("%Y%m%d-%H%M%S"))))?;
+                }
+                if !gone { self.write(&file, serde_json::to_string_pretty(&body)?.as_bytes())?; }
+                else if file.exists() { std::fs::remove_file(&file)?; }
                 Ok(json!({"ok": true}))
             }
             _ => Err("not found".into()),
@@ -296,6 +314,7 @@ impl Store {
             "/api/codex" => match get("cat") { Some(c) => codex::listing(self, c), None => Ok(codex::index(self)) },
             "/api/entry" => codex::entry(self, get("file").unwrap_or(""), get("name").unwrap_or("")),
             "/api/builds" => Ok(self.builds()),
+            "/api/rivens" => Ok(self.rivens()),
             "/api/live" => Ok(self.live(get("de") != Some("0"))),
             "/api/notes" => self.notes(get("de") != Some("0"), get("force") == Some("1"), get("id")),
             "/api/about" => Ok(json!({"app": env!("CARGO_PKG_VERSION"), "data": self.version()["version"], "checked": self.version()["checked"]})),
@@ -310,6 +329,12 @@ fn slug(name: &str) -> Res<String> {
     let s: String = kept.trim().chars().take(60).collect();
     if s.is_empty() { return Err("build needs a name with letters or numbers".into()); }
     Ok(s)
+}
+
+/// A riven's id is also its file name, so only plain letters, digits and dashes are allowed.
+fn riven_id(id: &str) -> Res<&str> {
+    let ok = !id.is_empty() && id.len() <= 40 && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-');
+    if ok { Ok(id) } else { Err("bad riven id".into()) }
 }
 
 fn params(query: &str) -> HashMap<String, String> {
@@ -328,7 +353,26 @@ fn params(query: &str) -> HashMap<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::ui_scale;
+    use super::{ui_scale, Store};
+    use serde_json::json;
+
+    #[test]
+    fn rivens_are_kept_apart_from_loadouts() {
+        let root = std::env::temp_dir().join(format!("vitruvian-rivens-{}", std::process::id()));
+        let store = Store::new(root.clone());
+        let send = |path: &str, v: serde_json::Value| store.handle("POST", path, "", true, v.to_string().as_bytes()).code;
+        assert_eq!(send("/api/save", json!({"name": "Mine", "items": {}})), 200);
+        assert_eq!(send("/api/riven", json!({"id": "r1", "weapon": "Soma", "stats": []})), 200);
+        assert_eq!(store.builds().as_array().unwrap().len(), 1); // a riven never shows up as a loadout
+        assert_eq!(store.rivens()[0]["weapon"], "Soma");
+        for id in ["", "../Mine", "a/b", "a.b"] { assert_eq!(send("/api/riven", json!({"id": id, "weapon": "Soma", "stats": []})), 400); }
+        assert_eq!(send("/api/riven", json!({"id": "r1"})), 400);
+        assert_eq!(send("/api/rivendelete", json!({"id": "r1"})), 200);
+        assert!(store.rivens().as_array().unwrap().is_empty());
+        assert_eq!(std::fs::read_dir(root.join("builds").join("history")).unwrap().count(), 1); // the deleted one can be put back
+        assert_eq!(store.builds().as_array().unwrap().len(), 1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn page_grows_with_the_window() {

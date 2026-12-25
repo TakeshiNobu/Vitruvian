@@ -455,3 +455,22 @@ button.wide{width:100%;padding:9px;border-color:var(--gold);color:var(--gold-hi)
 /* with the coach open the filters wrap to two lines: keep two rows of mods below them */
 @container (max-width:1400px){.up.coaching #list{--rh:clamp(70px,calc((100cqh - 122px) / 2),164px)}}
 @media(max-width:1000px){#coachsw,#coach{grid-column:auto;justify-self:stretch}#coachbody{max-height:70vh}}
+
+/* ---- rivens ---- */
+.Riven{--r:#b58cf0}
+.rivedit{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:28px;align-items:start;max-width:940px;margin:auto}
+.rivform>p{margin:0 0 12px}.rivfield{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;align-items:center;margin:0 0 10px}
+.rivfield>span,.rivwhat{color:var(--gold-hi)}.rivpols{display:flex;gap:8px;flex-wrap:wrap}.rivpols button{display:flex;align-items:center;gap:8px}
+.rivrows{margin:18px 0 12px;border-top:1px solid var(--line)}
+.rivrow{display:grid;grid-template-columns:80px minmax(0,1fr) 14px 84px 14px 128px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.rivrow select{width:100%}.rivrow .num{width:100%}.rivsign{text-align:right;color:var(--gold-hi)}.rivrow.neg .rivwhat,.rivrow.neg .rivsign{color:#ff9483}
+.rivface{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:0 14px 14px;overflow:hidden;text-align:center;background:#07060d;border:1px solid var(--line);border-bottom:4px solid var(--r);border-radius:3px 3px 14px 14px}
+.rivart{width:calc(100% + 28px);height:170px;margin-bottom:-14px;object-fit:cover;object-position:50% 30%;-webkit-mask:linear-gradient(#000 70%,transparent);mask:linear-gradient(#000 70%,transparent)}
+.rivface b{position:relative;font-family:var(--head);font-weight:400;font-size:19px;line-height:1.2;color:var(--r);margin-bottom:4px}.rivface .rivbad{color:#ff9483}
+.rivface .drain{top:0;right:0;border-width:0 0 1px 1px;border-radius:0 0 0 8px}
+.rivview p{text-align:center;font-size:13px}
+.rivgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px;margin-bottom:18px}.rivcard{display:flex;flex-direction:column;gap:8px}.rivcard .rivface{flex:1}
+.rivbtns{display:flex;gap:6px}.rivbtns button{flex:1}
+@media(max-width:1000px){.rivedit{grid-template-columns:1fr}.rivrow{grid-template-columns:70px minmax(0,1fr) 14px 74px 14px}.rivrow small{grid-column:2/-1}}
+/* in a short window the buttons stay in reach while the form scrolls */
+#act:has(.rivedit,.rivlist) #actbtns{position:sticky;bottom:0;z-index:2;background:#08100e;border-top:1px solid var(--line)}
