@@ -53,7 +53,7 @@ button.evoopt:hover{border-color:var(--gold-hi)}
 #evostats td+td,#evostats th+th{text-align:right;white-space:nowrap}#evostats td:first-child{padding-left:0}#evostats th small{display:inline;font-size:12px}
 #evostats .was{color:var(--d)}#evostats .buff{color:#5fe07f}#evostats .nerf{color:#ff6b63}#evostats b{font-weight:600}
 .evohead{margin:4px 0 0;color:var(--ivory)}.evoset{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center;padding-bottom:6px;border-bottom:1px solid var(--line)}.evoset label{margin:2px 0}
-#evochip .chip{margin:2px 0 6px}
+#formacount:not([hidden]),#evochip:not([hidden]){display:inline-block;margin-right:6px}#evochip .chip{margin:2px 0 6px}
 @media(min-width:1001px){
   .evowrap{height:calc(100vh - var(--nav) - 70px - var(--tk))}
   /* six cards and the rings still fit without scrolling */
@@ -61,4 +61,4 @@ button.evoopt:hover{border-color:var(--gold-hi)}
   #evostage{overflow:hidden auto;min-height:0;padding-top:6px}#evoside{min-height:0}#evostats{flex:1;min-height:0;overflow:hidden auto}
 }
 @media(min-width:1001px) and (max-height:820px){#evoring .evoring{width:150px}.evoart{min-height:190px}}
-@media(max-width:1000px){.evowrap{grid-template-columns:1fr}.evoart{height:320px;flex:none}}
+@media(max-width:1000px){#evos{min-height:0;height:170px;flex:none}.evowrap{grid-template-columns:1fr}.evoart{height:320px;flex:none}}
