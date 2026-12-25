@@ -216,7 +216,9 @@ impl Store {
             updated = changed;
         }
         let mut versions: Map<String, Value> = state["sources"].as_object().cloned().unwrap_or_default();
+        let stances = self.has("stances");
         let problems = codex::side_sources(self, &mut versions, force);
+        updated |= !stances && self.has("stances"); // first run with stance data: have the page load it now
         self.save("version", &json!({"version": v, "checked": epoch(), "codex": true, "sources": versions}))?;
         Ok(json!({"updated": updated, "version": v, "problems": problems}))
     }
@@ -297,7 +299,11 @@ impl Store {
                     let mut rows = self.load(n);
                     if !rows.is_array() { rows = json!([]); }
                     for row in rows.as_array_mut().into_iter().flatten() {
-                        if let Some(o) = row.as_object_mut() { for k in SLIM { o.shift_remove(k); } }
+                        let never = codex::unreleased(n, row); // still sent, so a saved build that holds one can name it
+                        if let Some(o) = row.as_object_mut() {
+                            for k in SLIM { o.shift_remove(k); }
+                            if never { o.insert("unreleased".into(), true.into()); }
+                        }
                     }
                     out.insert(n.into(), rows);
                 }
@@ -309,6 +315,7 @@ impl Store {
                     .map(|mut x| { if let Some(o) = x.as_object_mut() { for k in SLIM { o.shift_remove(k); } } x }).collect();
                 out.insert("Exalted".into(), Value::Array(exalted));
                 out.insert("version".into(), self.version()["version"].clone());
+                out.insert("stances".into(), self.load("stances"));
                 Ok(Value::Object(out))
             }
             "/api/codex" => match get("cat") { Some(c) => codex::listing(self, c), None => Ok(codex::index(self)) },

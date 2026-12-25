@@ -294,7 +294,7 @@ function suggest(b,model){
 }
 // A full set of mods that fits the capacity, one slot at a time. Goes into a new config, so nothing is overwritten.
 function starter(b,model){
-  let out={...b,slots:b.slots.map(s=>({...s,id:null,rank:0}))};
+  let out=withStance({...b,slots:b.slots.map(s=>({...s,id:null,rank:0}))});
   for(const kind of ['Aura','Mod','Exilus'])for(;;){
     const open=out.slots.map((s,i)=>({s,i})).filter(x=>x.s.kind===kind&&!x.s.id);if(!open.length)break;
     const left=capacity(out), base=model.score(out);let best=null;

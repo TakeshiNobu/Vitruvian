@@ -49,20 +49,32 @@ function prep(){
 
   // drop duplicate "flawed"/internal copies of the same mod
   const rank=m=>/\/(Beginner|Intermediate)\//.test(m.uniqueName)?2:/\/Expert\//.test(m.uniqueName)?1:0, best={};
-  for(const m of D.Mods){ if(!m.levelStats||/Riven/.test(m.name)||/\/PvP|PvPMod/.test(m.uniqueName))continue;
+  // a stance has no numbers, only a rank that adds capacity: its description stands in for the stats
+  for(const m of D.Mods)if(m.type==='Stance Mod'&&!m.levelStats)m.levelStats=Array.from({length:(m.fusionLimit??3)+1},()=>({stats:[m.description||'']}));
+  for(const m of D.Mods){ if(!m.levelStats||m.unreleased||/Riven/.test(m.name)||/\/PvP|PvPMod/.test(m.uniqueName))continue;
     const k=m.name+'|'+m.compatName; if(!best[k]||rank(m)<rank(best[k]))best[k]=m; }
   MODS=Object.values(best).sort((a,b)=>a.name.localeCompare(b.name));
-  ARC=D.Arcanes.filter(a=>a.levelStats).sort((a,b)=>a.name.localeCompare(b.name));
+  ARC=D.Arcanes.filter(a=>a.levelStats&&!a.unreleased).sort((a,b)=>a.name.localeCompare(b.name));
+}
+// Which stances a melee weapon takes, by the game's own tags. Weapons newer than that data go by their class on the wiki, or by the weapon they are a version of.
+const STANCE_NEW={'Dabormu':'TONFA_STANCE','Rain & Shine':'FIST_STANCE'};
+function stanceTags(it){
+  const known=D.stances||{}, base=it.name?.replace(/ (Prime|Wraith|Vandal)$/,'');
+  return known[it.uniqueName]||(STANCE_NEW[it.name]?[STANCE_NEW[it.name]]:known[D.Melee.find(x=>x.name===base)?.uniqueName])||[];
+}
+function stanceFits(m,it){
+  const want=stanceTags(it), has=D.stances?.[m.uniqueName]||[];
+  return m.type==='Stance Mod'&&(!want.length||has.some(t=>want.includes(t))); // unknown weapon: show them all rather than none
 }
 function fits(m,kind){
   if(m.riven)return kind==='Mod'&&rivenFits(m);
   const c=m.compatName||'', it=item()||{}, base=(B.item||'').replace(/ (Prime|Umbra|Prisma|Wraith|Vandal)$/,'').replace(/^(Prisma|Kuva|Tenet|MK1-) ?/,'');
   if(kind==='Arcane'){const t=m.type||''; if(t==='Arcane')return true;
     if(B.cat==='Warframes')return t==='Warframe Arcane';
-    if(B.cat==='Primary')return t==='Primary Arcane'||t===(it.type||'')+' Arcane';
+    if(B.cat==='Primary')return t==='Primary Arcane'&&(it.type==='Shotgun'||!/^Shotgun /.test(m.name))||t===(it.type||'')+' Arcane';
     return t.startsWith(B.cat==='Melee'?'Melee':'Secondary');}
   if(kind==='Aura')return c==='AURA';
-  if(kind==='Stance')return m.type==='Stance Mod';
+  if(kind==='Stance')return stanceFits(m,it);
   if(c==='AURA'||m.type==='Stance Mod')return false;
   if(kind==='Exilus'&&!(m.isExilus||m.isUtility))return false;
   if(c===B.item||c===base)return true;
@@ -80,7 +92,7 @@ function fits(m,kind){
 const takes=(m,kind)=>($('all').checked&&(!m.riven||(kind==='Mod'&&rivenKind())))||fits(m,kind);
 // a weapon holds one copy of a mod, and one riven
 const same=(a,b)=>!!a&&!!b&&((!!a.riven&&!!b.riven)||family(a.name)===family(b.name));
-const find=id=>id&&(id.startsWith('riven:')?RIVENS.find(m=>m.uniqueName===id):MODS.find(m=>m.uniqueName===id)||ARC.find(m=>m.uniqueName===id)||D.Mods.find(m=>m.uniqueName===id));
+const find=id=>id&&(id.startsWith('riven:')?RIVENS.find(m=>m.uniqueName===id):MODS.find(m=>m.uniqueName===id)||ARC.find(m=>m.uniqueName===id)||D.Mods.find(m=>m.uniqueName===id)||D.Arcanes.find(m=>m.uniqueName===id));
 const statsAt=(m,r)=>(m.levelStats?.[r]?.stats||[]).map(clean);
 
 function drain(s){
@@ -90,11 +102,27 @@ function drain(s){
   return match?Math.ceil(d/2):s.pol?Math.round(d*1.25):d;
 }
 
+// ---------- melee combo (WARFRAME Wiki, Melee Combo) ----------
+// 2x at 20 hits, then one more every 20, up to 12x. Two weapons differ. Mods that grow with combo stop at 12x even on Venka Prime.
+const COMBO_RULE={'Venka Prime':{max:13,step:20},'Dex Nikana':{max:11,step:11}}, COMBO_START={'Synoid Heliocor':20,'Furax Wraith':20,'Fragor Prime':30};
+const comboRule=b=>COMBO_RULE[b.item]||{max:12,step:20};
+const comboFrom=(hits,{max,step})=>Math.min(max,1+Math.floor(hits/step+1e-9));
+const GLADIATOR=/\/GladiatorSetMod$/;
+// different Gladiator mods on this melee weapon and on the Warframe; the set does not work on companion weapons
+function gladiators(b){
+  if(b.bare||b.cat!=='Melee')return 0;
+  return new Set([...b.slots,...(build('frame')?.slots||[])].map(s=>find(s.id)).filter(m=>GLADIATOR.test(m?.modSet||'')).map(m=>m.name)).size;
+}
+// Ready Steel on the Warframe gives its Initial Combo to the melee weapon
+const auraCombo=()=>(build('frame')?.slots||[]).reduce((n,s)=>n+(s.kind==='Aura'&&find(s.id)?+(statsAt(find(s.id),s.rank).join(' ').match(/\+([\d.]+) Initial Combo/)?.[1]||0):0),0);
+const outburst=b=>b.cat==='Secondary'&&b.slots.map(s=>[find(s.id),s.rank]).find(([m])=>m?.name==='Secondary Outburst');
+const usesCombo=b=>isMelee(b)||!!outburst(b);
+
 // Turn stat text into totals. Anything not understood is listed, never guessed.
 function totals(build){
   const t={}, log=[], skipped=[], sources=[], add=(k,v)=>t[k]=(t[k]||0)+v;
-  const cond=$('cond').checked, combo=+$('combo').value||1, st=+$('statuses').value||0;
-  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Status Damage|Status Duration|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient|Techrot|Scaldra))$/;
+  const cond=$('cond').checked, scaled=[], melee=isMelee(build), st=+$('statuses').value||0;
+  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Status Damage|Status Duration|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Initial Combo|Combo Duration|Heavy Attack Efficiency|Combo Count Chance|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient|Techrot|Scaldra))$/;
   // who gave what, so the status pop-ups can name each source
   const credit=(from,before)=>{for(const k in t){const v=t[k]-(before[k]||0);if(v)sources.push({from,k,v})}};
   const line=(text,src)=>{
@@ -104,13 +132,17 @@ function totals(build){
       if(cond)l=l.replace(/ when Aiming/i,'');
       l=l.replace(/ \(x2 for Heavy Attacks\)$/,''); // the numbers here are for normal hits
       if((m=l.match(/^x([\d.]+) Damage to (\w+)$/))){add('Damage to '+m[2],(m[1]-1)*100);continue}
-      if((m=l.match(/^([+-][\d.]+)% (Critical Chance|Status Chance) stacks with Combo Multiplier/))){add(m[2],m[1]*(combo-1));continue}
+      // Blood Rush and Weeping Wounds: worked out at the end, once everything that sets the combo is known
+      if((m=l.match(/^([+-][\d.]+)% (Critical Chance|Status Chance) (?:stacks with|per) Combo Multiplier/i))){scaled.push({k:m[2],v:+m[1],from:src});continue}
+      l=l.replace(/(?:Additional )?Combo Count Chance$|Chance to Gain Combo Count$/i,'Combo Count Chance');
+      if((m=l.match(/^(-[\d.]+)% Combo Duration$/))){add('Combo Duration %',+m[1]);continue} // a share of the weapon's own 5 seconds
       if((m=l.match(/^([+-][\d.]+)% (?:Melee |Direct )?Damage per Status Type/i))){add('Damage',m[1]*st*(/On Kill/.test(text)?(+(text.match(/up to (\d+)x/)||[,1])[1]):1));continue}
       if((m=l.match(/^Increase max stacks of (\w+) Status by \+(\d+)$/))){add(m[1]+' Stacks',+m[2]);continue}
       if(/:$/.test(l)){if(!cond){skipped.push(src+': '+text.replace(/\n/g,' '));return}continue}
-      m=l.match(/^([+-][\d.]+)%? (.+?)(?: for [\d.]+s\b.*|\. Stacks up to (\d+)x\.?| \(x2 for Bows\)|\.)?$/);
+      m=l.match(/^([+-][\d.]+)(?:%|s(?= Combo Duration))? (.+?)(?: for [\d.]+s\b(?:\. Stacks up to (\d+)(x|%))?.*|\. Stacks up to (\d+)x\.?| \(x2 for Bows\)|\.)?$/);
       if(!m||!known.test(m[2])){skipped.push(src+': '+l);continue}
-      if(m[3])mult=cond?+m[3]:1;
+      const most=m[3]||m[5]; // "Stacks up to 5x", or up to a total such as 480%
+      if(most)mult=cond?(m[4]==='%'?most/Math.abs(m[1]):+most):1;
       let v=+m[1]*mult; if(/x2 for Bows/.test(l)&&D[build.cat].find(x=>x.name===build.item)?.type==='Bow')v*=2;
       add(m[2]==='Melee Damage'?'Damage':m[2]==='Attack Speed'?'Fire Rate':m[2],v);
     }
@@ -118,6 +150,8 @@ function totals(build){
   const elements=[], phys=[];
   const notePhys=before=>{for(const p of ['Impact','Puncture','Slash'])if((t[p]||0)>(before[p]||0)&&!phys.includes(p))phys.push(p)};
   for(const s of build.slots){const m=find(s.id); if(!m)continue;
+    if(m.unreleased){skipped.push(m.name+' was never released in the game, so it is not counted');continue}
+    if(s.kind==='Stance'){if(!build.bare)skipped.push(m.name+': adds capacity. The damage of its own combo moves is not counted');continue}
     const start={...t}, skipAt=skipped.length;
     for(const text of statsAt(m,s.rank)){
       const before={...t}; line(text,m.name); notePhys(before);
@@ -128,14 +162,29 @@ function totals(build){
     if(build.cat==='Warframes')for(const k of AB_KEYS){const d=(t[k]||0)-(before[k]||0);if(d)log.push({k,v:d,from:'Manual bonus'})}
     for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);}
   abilityOther(build,t,log);
-  return {t,log,skipped,elements,phys,sources};
+  let combo=1, scale=1;
+  if(usesCombo(build)){
+    const rule=comboRule(build), own=melee&&COMBO_START[build.item]||0;
+    add('Initial Combo',own+(build.bare||build.cat!=='Melee'?0:auraCombo()));
+    // initial combo is what the counter falls back to, so the multiplier never reads lower than that
+    combo=Math.max(Math.min(rule.max,Math.max(1,+$('combo').value||1)),melee?comboFrom(t['Initial Combo']||0,rule):1);scale=Math.min(12,combo);
+    const set=gladiators(build);if(set)scaled.push({k:'Critical Chance',v:set*10,from:'Gladiator set ('+set+')'});
+    // it spends every combo multiplier for the full amount each, so it is not worked out like the mods above
+    const burst=outburst(build);
+    if(burst&&cond&&combo>=2){const v=+(statsAt(...burst).join(' ').match(/by ([\d.]+)% per Combo/)?.[1]||0)*combo;
+      for(const k of ['Critical Chance','Critical Damage']){add(k,v);sources.push({from:'Secondary Outburst',k,v})}
+      const at=skipped.findIndex(x=>x.startsWith('Secondary Outburst:'));if(at>=0)skipped.splice(at,1)}
+    if(scaled.length&&combo<2)skipped.push('Nothing yet at 1x combo from '+[...new Set(scaled.map(x=>x.from))].join(' and ')+'. Raise Combo above to see what it adds');
+    else for(const {k,v,from} of scaled){add(k,v*(scale-1));sources.push({from,k,v:v*(scale-1)})}
+  }
+  return {t,combo,log,skipped,elements,phys,sources};
 }
 const COMBO={'cold+heat':'blast','electricity+heat':'radiation','heat+toxin':'gas','cold+electricity':'magnetic','cold+toxin':'viral','electricity+toxin':'corrosive'};
 function attacks(it){return it.attacks?.length?it.attacks:[{name:'Normal',damage:it.damage||{},crit_chance:(it.criticalChance||0)*100,crit_mult:it.criticalMultiplier||1,status_chance:(it.procChance||0)*100,speed:it.fireRate||1}]}
 
 function results(build){
   const it=D[build.cat].find(x=>x.name===build.item); if(!it)return null;
-  const {t,log,skipped,elements,phys,sources}=totals(build), flat=applyShards(build,t,elements,skipped,log,sources), p=k=>(t[k]||0)/100, r=[];
+  const {t,combo,log,skipped,elements,phys,sources}=totals(build), flat=applyShards(build,t,elements,skipped,log,sources), p=k=>(t[k]||0)/100, r=[];
   if(build.cat==='Warframes'&&L.focus==='Unairu'&&!build.bare)flat.Armor=(flat.Armor||0)+200;
   if(build.cat==='Warframes'||build.cat==='Sentinels'||build.cat==='Pets'){
     const wf=build.cat==='Warframes', up=(v,n)=>wf&&v?v+n:v||0, hp=up(it.health,100)*(1+p('Health')), sh=up(it.shield,100)*(1+p('Shield Capacity')), ar=(it.armor||0)*(1+p('Armor'));
@@ -182,6 +231,17 @@ function results(build){
     r.push(['Sustained DPS',Math.round(shot*mag/(mag/rate+rl)),1],['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
   r.push(['Average damage per '+(melee?'hit':'shot'),Math.round(shot)],['Critical chance',(cc*100).toFixed(1)+'%'],['Critical multiplier',cm.toFixed(2)+'x'],['Status chance',(sc*100).toFixed(1)+'%'],[melee?'Attack speed':'Fire rate',rate.toFixed(2)]);
   if(!melee)r.push(['Multishot',ms.toFixed(2)]);
+  else{
+    r.push(['Combo multiplier',combo+'x']);
+    if(t['Initial Combo'])r.push(['Initial combo',Math.round(t['Initial Combo'])]);
+    const own=it.comboDuration||5, last=Math.max(0,own*(1+p('Combo Duration %'))+(t['Combo Duration']||0));
+    r.push(['Combo duration',build.item==='Xoris'?'No limit':+last.toFixed(1)+'s']);
+    if(t['Combo Count Chance'])r.push(['Combo count chance',signed(t['Combo Count Chance'])]);
+    // a heavy attack is the only hit the combo multiplies: weapon damage x its heavy multiplier x combo
+    const heavy=!build.attack&&it.totalDamage?it.heavyAttackDamage/it.totalDamage:0;
+    if(heavy>1){r.push(['Heavy attack, no crit',Math.round(hit*heavy*combo)]);
+      if(t['Heavy Attack Efficiency'])r.push(['Heavy attack efficiency',Math.round(Math.min(90,t['Heavy Attack Efficiency']))+'%'])}
+  }
   for(const k of ['Status Damage','Status Duration'])if(t[k])r.push([k[0]+k.slice(1).toLowerCase(),signed(t[k])]);
   for(const [k,v] of Object.entries(dmg))r.push([k+' per hit',+v.toFixed(1)]);
   r.push(['Total per hit',+hit.toFixed(1)]);
@@ -267,7 +327,8 @@ function statTable(b){
   const t=el('table'), now=b&&results(b); if(!now)return t;
   const base=$('upgrade').hidden?null:new Map(results(bare(b)).r);
   const old=pins[role]&&pins[role].item===b.item?results(pins[role]):null;
-  for(const [k,v,big] of now.r){if(k===AB_KEYS[0]){const h=el('tr'),th=el('th','Ability');th.colSpan=2;h.append(th);t.append(h)}
+  for(const [k,v,big] of now.r){if(!base&&/^(Combo|Initial combo|Heavy attack)/.test(k))continue; // the Arsenal panel has no combo box, so it keeps to the short list
+    if(k===AB_KEYS[0]){const h=el('tr'),th=el('th','Ability');th.colSpan=2;h.append(th);t.append(h)}
     const tr=el('tr'),td=el('td',v.toLocaleString(),big?'big':'');
     const prev=!$('upgrade').hidden&&old?.r.find(x=>x[0]===k)?.[1];
     if(typeof v==='number'&&typeof prev==='number'&&prev){const c=(v/prev-1)*100;td.append(el('div',(c>=0?'+':'')+c.toFixed(1)+'% vs pinned',c<0?'bad':'good'))}
@@ -383,7 +444,7 @@ function polGlyph(p){const e=el('span',null,'pg');e.title=polName(p);
 function face(m,rank,cost,state){ // art fills the card, name on a plate, drain top right
   const f=el('div',null,'face '+(m.rarity||'')), art=pic(m,'art-fill');art.draggable=false;f.append(art);
   if(cost!==null){const d=el('span',null,'drain '+state);d.append(String(Math.abs(cost))+(cost<0?'+':''),polGlyph(m.polarity));f.append(d)}
-  const plate=el('div',null,'plate');plate.append(el('b',m.name),el('small',statsAt(m,rank).join(' \u00b7 ')));
+  const plate=el('div',null,'plate');plate.append(el('b',m.name),el('small',m.unreleased?'Never released, not counted':statsAt(m,rank).join(' \u00b7 ')));
   const pips=el('i',null,'pips');for(let n=0;n<m.levelStats.length-1;n++)pips.append(el('u',null,n<rank?'on':''));
   f.append(plate,pips);return f;
 }
@@ -465,7 +526,7 @@ function card(s,i){
   if(m)draggable(d,{id:s.id,from:i});
   dropTarget(d,i);removable(d,s,i);
   d.append(el('small',s.kind+(cost!==null?' · '+Math.abs(cost)+(cost<0?' gained':''):'')));
-  if(m){const art=pic(m,'mimg');art.draggable=false;d.append(art,el('b',m.name),el('small',statsAt(m,s.rank).join(' · '),'stats'));
+  if(m){const art=pic(m,'mimg');art.draggable=false;d.append(art,el('b',m.name),el('small',m.unreleased?'Never released, not counted':statsAt(m,s.rank).join(' · '),'stats'));
     const row=el('div',null,'ctl'), max=m.levelStats.length-1;
     row.append(btn('−',()=>{s.rank=Math.max(0,s.rank-1);render()}),el('small',s.rank+'/'+max),btn('+',()=>{s.rank=Math.min(max,s.rank+1);render()}),btn('✕',()=>{s.id=null;sel=i;render()}));
     d.append(row);}
@@ -519,7 +580,7 @@ function renderStats(){
   const table=statTable(B);$('out').replaceChildren(table);
   if(B.cat==='Warframes'){const tr=el('tr'),td=el('td');td.colSpan=2;td.append(abilityBreakdown(results(B).abilityLog),shardSummary());tr.append(td);table.rows[AB_KEYS.length].after(tr)}
   if(adversary(B.item)&&!B.valence)$('out').prepend(el('p','Pick your valence bonus above so the damage is right.','bad'));
-  const melee=isMelee(B);$('combolab').hidden=!melee;
+  const melee=isMelee(B);$('combolab').hidden=!usesCombo(B);$('combo').max=isMelee(B)?comboRule(B).max:13;
   // Condition Overload on melee; a few gun mods (Galvanized) count statuses too
   $('statuslab').hidden=!melee&&!B.slots.some(s=>{const m=find(s.id);return m&&/per Status Type/i.test(statsAt(m,s.rank).join(' '))});
   const now=results(B); if(now.skipped.length){$('out').append(el('h3','Not counted'));now.skipped.forEach(x=>$('out').append(el('p',x,'dim')))}
