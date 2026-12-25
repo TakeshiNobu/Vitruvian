@@ -102,6 +102,8 @@ function statusHow(k,roles){
   if(k==='void')return 'Void comes from a few weapons and abilities. No mod adds it.';
   if(k==='tau')return 'Add a Sensate mod, with no Impact, Puncture or Slash mod on the weapon.';
   const p=PAIR[k];if(!p)return ['impact','puncture','slash'].includes(k)?'Use a weapon that already deals '+cap1(k)+'.':'Add '+aMod(k)+' to a weapon.';
+  if(p[1]==='tau')for(const r of roles){const c=results(build(r))?.calc;
+    if(c?.t['Tau Damage']&&c.t[cap1(p[0])]>0)return build(r).item+' has both mods, but the weapon itself does not deal '+cap1(p[0])+', so they cannot combine.'}
   if(p[1]==='tau')return 'Use a weapon that already deals '+cap1(p[0])+', then add '+aMod(p[0])+' and a Sensate (Tau) mod.';
   for(const r of roles){const c=results(build(r))?.calc;if(!c||!p.every(e=>elementFrom(build(r),c,e).length))continue;
     return build(r).item+' has '+p.map(cap1).join(' and ')+', but they are pairing with other elements first. Move their mods next to each other.'}
@@ -198,19 +200,20 @@ function statusSection(){
 
 // ---------- Status Combinations & Tau Synthesis ----------
 // node: [x, y, label side]; positions are in the drawing's own units
-const TAU_MAP={w:1000,h:900,nodes:{tau:[500,520,'s'],impact:[500,300,'e raised'],puncture:[309,630,'s'],slash:[691,630,'s'],bind:[500,95,'e'],marrow:[118,740,'s'],rend:[882,740,'s']}};
-const ELEM_MAP={w:1000,h:720,nodes:{heat:[120,130,'n'],cold:[880,130,'n'],electricity:[120,590,'s'],toxin:[880,590,'s'],
-  blast:[500,130,'n'],radiation:[120,360,'e'],viral:[880,360,'w'],corrosive:[500,590,'s'],gas:[363,277,'ne'],magnetic:[637,277,'nw']}};
-const SHORT={impact:'Stagger, earlier Mercy',puncture:'Weaker enemies',slash:'Bleed, ignores armor',tau:'+10% status chance a stack',
-  bind:'Pulls enemies in on kill',marrow:'Redirects damage you take',rend:'Orbs on kill'};
+// Impact, Puncture and Slash sit on a circle around Tau, a third of a turn apart
+const TAU_MAP={w:820,h:800,ring:[410,450,190],nodes:{tau:[410,450,'s'],impact:[410,260,'e raised'],puncture:[245,545,'s'],slash:[575,545,'s'],bind:[410,75,'e'],marrow:[90,635,'s'],rend:[730,635,'s']}};
+const ELEM_MAP={w:1000,h:870,nodes:{heat:[120,130,'n'],cold:[880,130,'n'],electricity:[120,735,'s'],toxin:[880,735,'s'],
+  blast:[500,130,'n'],radiation:[120,432,'e'],viral:[880,432,'w'],corrosive:[500,735,'s'],gas:[363,324,'ne'],magnetic:[637,324,'nw']}};
+const SHORT={impact:'Stagger, earlier Mercy',puncture:'Weaker enemies',slash:'Bleed, ignores armor',tau:'More status chance',
+  bind:'Pulls enemies in on kill',marrow:'Redirects damage',rend:'Orbs on kill'};
 let synth=null; // {sel, hov, roles, page}
 const partners=k=>PAIR[k]?[k,...PAIR[k]]:[k,...Object.keys(PAIR).filter(c=>PAIR[c].includes(k)).flatMap(c=>[c,...PAIR[c]])];
 function synthMap(map){
-  const d=el('div',null,'smap'), N=map.nodes, NS='http://www.w3.org/2000/svg';
+  const d=el('div',null,'smap'+(map.ring?' taumap':'')), N=map.nodes, NS='http://www.w3.org/2000/svg';
   d.style.aspectRatio=map.w+'/'+map.h;
   const svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','0 0 '+map.w+' '+map.h);svg.setAttribute('aria-hidden','true');
   const add=(tag,at)=>{const n=document.createElementNS(NS,tag);for(const a in at)n.setAttribute(a,at[a]);svg.append(n);return n};
-  if(N.tau)add('circle',{cx:500,cy:520,r:220,class:'ring'});
+  if(map.ring)add('circle',{cx:map.ring[0],cy:map.ring[1],r:map.ring[2],class:'tauring'});
   for(const c in PAIR){if(!N[c])continue;
     for(const e of PAIR[c]){
       // Tau reaches its result through the physical type it joins

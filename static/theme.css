@@ -316,18 +316,19 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 #synth header h2{grid-column:2;margin:0;font-size:1.75em}#synth header p{grid-column:2;margin:2px 0 0;color:var(--gold)}
 #synth kbd{border:1px solid var(--gold);padding:0 6px;font:inherit;font-size:.85em}
 .synthgrid{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,24%,440px);gap:22px;padding:14px 22px 20px}
-#synthbody{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:26px;align-items:start}
+#synthbody{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:26px;align-items:start}
 #synthbody h3{margin:4px 0 0;text-align:center;font-size:1.25em;color:var(--gold-hi)}#synthbody section>p{margin:2px 0 10px;text-align:center}
 .smap{position:relative;container-type:inline-size}
 .smap svg:not(.st svg){overflow:visible}.smap>svg{position:absolute;inset:0;width:100%;height:100%}
-.ring{fill:none;stroke:var(--gold);stroke-opacity:.35;stroke-width:3}
+.tauring{fill:none;stroke:var(--gold);stroke-opacity:.35;stroke-width:3}
 .edge{opacity:.38;transition:opacity .2s}.edge line{stroke:var(--k);stroke-width:4;stroke-linecap:round}.edge .tip{fill:var(--k)}
 .edge .flow{opacity:0}.edge.lit{opacity:1}.edge.lit .wire{stroke-width:5}
 .edge.lit .flow{opacity:1;stroke:#fff;stroke-width:3;stroke-dasharray:2 26;animation:flow 1.3s linear infinite}
 @keyframes flow{to{stroke-dashoffset:-28}}
 .snode{position:absolute;width:10.4cqw;height:10.4cqw;translate:-50% -50%;padding:0;border:2px solid var(--k);border-radius:50%;display:grid;place-items:center;
   background:radial-gradient(circle,color-mix(in srgb,var(--k) 24%,#0a1412),#07100e 72%);transition:opacity .2s,box-shadow .2s}
-.snode.combo{width:8.6cqw;height:8.6cqw}.snode>.st{width:58%;height:58%;vertical-align:0}.snode>.st svg{display:block}
+.snode.combo{width:8.6cqw;height:8.6cqw}.taumap .snode{width:11.5cqw;height:11.5cqw}.taumap .snode.combo{width:10.2cqw;height:10.2cqw}
+.taumap .slabel b{font-size:clamp(12px,3cqw,21px)}.taumap .slabel small{font-size:clamp(11px,2.5cqw,16px)}.snode>.st{width:58%;height:58%;vertical-align:0}.snode>.st svg{display:block}
 .snode:hover,.snode:focus-visible{border-color:var(--k);box-shadow:0 0 0 3px color-mix(in srgb,var(--k) 35%,transparent)}.snode:active{transform:none}
 .snode.lit{box-shadow:0 0 18px color-mix(in srgb,var(--k) 45%,transparent)}
 .snode.sel{box-shadow:0 0 0 4px #07100e,0 0 0 6px var(--gold-hi),0 0 30px color-mix(in srgb,var(--k) 70%,transparent)}
