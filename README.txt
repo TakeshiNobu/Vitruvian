@@ -9,7 +9,9 @@ RUN IT
   It uses Microsoft's WebView2, which is part of Windows 11 and up-to-date Windows 10.
 
 UPDATING THE APP
-  About page, "Check for app update", then "Install". Close and reopen.
+  The app checks GitHub for a newer version when it opens and every few hours
+  while it is on screen, and says so at the top right. Nothing is installed until
+  you click "Install". It then offers to close and reopen itself.
   The previous version is kept as vitruvian.old.exe. To roll back, close the app,
   delete vitruvian.exe and rename vitruvian.old.exe to vitruvian.exe.
 
@@ -17,8 +19,9 @@ BRING YOUR OLD BUILDS OVER
   Copy the "builds" folder from your old ArsenalPlanner folder into this folder.
 
 WHAT IT TOUCHES
-  Only its own folder, plus downloads of community game data (once a day at start)
-  and live world info from api.warframestat.us.
+  Only its own folder, plus downloads of community game data (checked each start),
+  live world info from Digital Extremes' public feed or api.warframestat.us, and
+  a check for app updates on GitHub.
   It never reads, launches or changes Warframe.
 
 WHILE GAMING

@@ -1,4 +1,4 @@
-//! App self-update from this project's GitHub releases. Runs only when the user clicks.
+//! App self-update from this project's GitHub releases. The page checks for a newer version by itself; installing waits for a click.
 use crate::{Res, Store};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

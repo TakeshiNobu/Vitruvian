@@ -10,6 +10,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+      - name: A new version needs written patch notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if gh release view "v$version" >/dev/null 2>&1; then exit 0; fi
+          if ! grep -q '[^[:space:]]' "release-notes/$version.md"; then echo "::error::Write release-notes/$version.md before releasing $version"; exit 1; fi
       - name: Test
         run: cargo test --release --locked
       - name: Build
@@ -25,4 +33,4 @@ jobs:
           if gh release view "$version" >/dev/null 2>&1; then echo "$version already released"; exit 0; fi
           cd target/release
           sha256sum vitruvian.exe > vitruvian.exe.sha256
-          gh release create "$version" vitruvian.exe vitruvian.exe.sha256 --target "$GITHUB_SHA" --title "Vitruvian $version" --notes "Vitruvian $version"
+          gh release create "$version" vitruvian.exe vitruvian.exe.sha256 --target "$GITHUB_SHA" --title "Vitruvian $version" --notes-file "../../release-notes/${version#v}.md"

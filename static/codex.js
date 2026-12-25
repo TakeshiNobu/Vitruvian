@@ -7,19 +7,19 @@ const link=(text,url)=>{const a=el('a',text);if(/^https:\/\//.test(url||'')){a.h
 const num=v=>typeof v==='number'?+v.toFixed(3):v;
 let cxNew=0;
 async function badge(){try{cxIndex=await getJSON('/api/codex')}catch{return}
-  cxNew=cxIndex.reduce((s,c)=>s+c.changed,0)}
+  cxNew=cxIndex.reduce((s,c)=>s+c.changed,0);paintNav()}
 async function openCodex(state){
   const turn=++cxTurn;CX={...(state||{view:'home'})};record({s:'codex',cx:cxClean(CX)});show('codex');const body=$('cxbody');
   $('cxsearch').hidden=$('cxsort').hidden=CX.view!=='list';
   try{
     if(CX.view==='home'){await badge();if(turn!==cxTurn)return;$('cxtitle').textContent='Codex';
-      const g=el('div',null,'tiles');for(const c of cxIndex){const b=btn('',()=>openCodex({view:'list',cat:c.id,title:c.title}),'big-tile');
-        b.append(el('b',c.title),el('small',c.count+' entries'));if(c.changed)b.append(el('small','\u25cf '+c.changed+' with new information','newtag'));g.append(b)}
+      const g=el('div',null,'tiles cxhome');for(const c of cxIndex){const b=btn('',()=>openCodex({view:'list',cat:c.id,title:c.title}),'big-tile cxtile');
+        b.append(codexArt(c.id),el('b',c.title),el('small',c.count+' entries'));if(c.changed)b.append(el('small','\u25cf '+c.changed+' with new information','newtag'));g.append(b)}
       body.replaceChildren(g,btn('Mark everything as seen',async()=>{await post('/api/seen',{all:true});openCodex(CX)}));}
     else if(CX.view==='list'){$('cxtitle').textContent=CX.title;const items=await getJSON('/api/codex?cat='+CX.cat);if(turn!==cxTurn)return;
       CX.items=items;$('cxsearch').value=CX.q||'';$('cxsort').value=CX.sort||'name';drawList(CX.n);scrollTo(0,CX.y||0)}
     else{const page=await getJSON('/api/entry?file='+encodeURIComponent(CX.file)+'&name='+encodeURIComponent(CX.name));if(turn===cxTurn)drawPage(page)}
-  }catch(e){body.replaceChildren(el('p','Could not open this page: '+e.message+'. Click "Update game data" on the Arsenal screen.','bad'))}
+  }catch(e){body.replaceChildren(el('p','Could not open this page: '+e.message+'. Open About and click "Update game data".','bad'))}
 }
 function drawList(keep){
   const q=$('cxsearch').value.toLowerCase(), mode=$('cxsort').value;
@@ -85,6 +85,5 @@ function drawPage(x){
   body.replaceChildren(head,tabs,pane);pick('Overview');scrollTo(0,0);
 }
 $('cxback').onclick=()=>history.back();
-$('cxclose').onclick=()=>{show('arsenal');renderArsenal()};
 $('cxsearch').oninput=$('cxsort').onchange=()=>drawList();
 badge();
