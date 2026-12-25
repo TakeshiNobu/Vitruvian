@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id), H={'X-Planner':'1','Content-Type':'appl
 const CATS=['Warframes','Primary','Secondary','Melee','Arch-Gun','Arch-Melee','SentinelWeapons','Sentinels','Pets'];
 const POL=['','madurai','vazarin','naramon','zenurik','unairu','penjaga','umbra','universal'];
 const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
-let D, MODS=[], ARC=[], B, sel=0, saved=[];
+let D, MODS=[], ARC=[], RIVENS=[], B, sel=0, saved=[];
 const clean=s=>s.replace(/<[^>]*>/g,'').replace(/\|[A-Z0-9_]+\|/g,'X').replace(/\\n/g,'\n').trim();
 const family=n=>n.replace(/^(Primed|Amalgam|Galvanized|Flawed|Umbral|Archon|Sacrificial) /,'');
 const isWep=()=>!['Warframes','Sentinels','Pets'].includes(B.cat);
@@ -55,6 +55,7 @@ function prep(){
   ARC=D.Arcanes.filter(a=>a.levelStats).sort((a,b)=>a.name.localeCompare(b.name));
 }
 function fits(m,kind){
+  if(m.riven)return kind==='Mod'&&rivenFits(m);
   const c=m.compatName||'', it=item()||{}, base=(B.item||'').replace(/ (Prime|Umbra|Prisma|Wraith|Vandal)$/,'').replace(/^(Prisma|Kuva|Tenet|MK1-) ?/,'');
   if(kind==='Arcane'){const t=m.type||''; if(t==='Arcane')return true;
     if(B.cat==='Warframes')return t==='Warframe Arcane';
@@ -75,7 +76,11 @@ function fits(m,kind){
   if(B.cat==='SentinelWeapons')return ['Rifle','Shotgun','Pistol','Melee'].includes(c);
   return ['COMPANION','ROBOTIC','BEAST','Sentinel','Kavat','Hound','Moa','Helminth Charger'].includes(c);
 }
-const find=id=>id&&(MODS.find(m=>m.uniqueName===id)||ARC.find(m=>m.uniqueName===id)||D.Mods.find(m=>m.uniqueName===id));
+// "Show all" lifts the weapon check, but a riven still only goes in a normal weapon slot
+const takes=(m,kind)=>($('all').checked&&(!m.riven||(kind==='Mod'&&rivenKind())))||fits(m,kind);
+// a weapon holds one copy of a mod, and one riven
+const same=(a,b)=>!!a&&!!b&&((!!a.riven&&!!b.riven)||family(a.name)===family(b.name));
+const find=id=>id&&(id.startsWith('riven:')?RIVENS.find(m=>m.uniqueName===id):MODS.find(m=>m.uniqueName===id)||ARC.find(m=>m.uniqueName===id)||D.Mods.find(m=>m.uniqueName===id));
 const statsAt=(m,r)=>(m.levelStats?.[r]?.stats||[]).map(clean);
 
 function drain(s){
@@ -89,7 +94,7 @@ function drain(s){
 function totals(build){
   const t={}, log=[], skipped=[], sources=[], add=(k,v)=>t[k]=(t[k]||0)+v;
   const cond=$('cond').checked, combo=+$('combo').value||1, st=+$('statuses').value||0;
-  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Status Damage|Status Duration|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient))$/;
+  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Status Damage|Status Duration|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient|Techrot|Scaldra))$/;
   // who gave what, so the status pop-ups can name each source
   const credit=(from,before)=>{for(const k in t){const v=t[k]-(before[k]||0);if(v)sources.push({from,k,v})}};
   const line=(text,src)=>{
@@ -97,6 +102,7 @@ function totals(build){
       let l=raw.trim(); if(!l||/Arcane Revive/.test(l))continue;
       let mult=1, m;
       if(cond)l=l.replace(/ when Aiming/i,'');
+      l=l.replace(/ \(x2 for Heavy Attacks\)$/,''); // the numbers here are for normal hits
       if((m=l.match(/^x([\d.]+) Damage to (\w+)$/))){add('Damage to '+m[2],(m[1]-1)*100);continue}
       if((m=l.match(/^([+-][\d.]+)% (Critical Chance|Status Chance) stacks with Combo Multiplier/))){add(m[2],m[1]*(combo-1));continue}
       if((m=l.match(/^([+-][\d.]+)% (?:Melee |Direct )?Damage per Status Type/i))){add('Damage',m[1]*st*(/On Kill/.test(text)?(+(text.match(/up to (\d+)x/)||[,1])[1]):1));continue}
@@ -152,7 +158,7 @@ function results(build){
   for(const [e,v] of elements)push(e,base*v/100);
   for(const [k,v] of raw){const key=k==='fire'?'heat':k;
     if(['heat','cold','electricity','toxin'].includes(key))push(key,+v);
-    else add(key,+v*(['impact','puncture','slash'].includes(key)?1+p(key[0].toUpperCase()+key.slice(1)):1));}
+    else add(key,+v*(['impact','puncture','slash'].includes(key)?Math.max(0,1+p(key[0].toUpperCase()+key.slice(1))):1));}
   for(let i=0;i<order.length;i+=2){const x=order[i],y=order[i+1];
     if(y)add(COMBO[[x[0],y[0]].sort().join('+')],x[1]+y[1]);else add(x[0],x[1]);}
   for(const k of ['Blast','Radiation','Gas','Magnetic','Viral','Corrosive'])if(t[k])add(k.toLowerCase(),base*p(k));
@@ -179,7 +185,7 @@ function results(build){
   for(const k of ['Status Damage','Status Duration'])if(t[k])r.push([k[0]+k.slice(1).toLowerCase(),signed(t[k])]);
   for(const [k,v] of Object.entries(dmg))r.push([k+' per hit',+v.toFixed(1)]);
   r.push(['Total per hit',+hit.toFixed(1)]);
-  for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient'])if(t['Damage to '+f])r.push(['Burst DPS vs '+f,Math.round(shot*rate*(1+p('Damage to '+f)))]);
+  for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient','Techrot','Scaldra'])if(t['Damage to '+f])r.push(['Burst DPS vs '+f,Math.round(shot*rate*(1+p('Damage to '+f)))]);
   return {r,skipped,calc:{t,sources,base,scale,dmg,hit,sc,cm,rate}};
 }
 
@@ -302,7 +308,8 @@ function preview(){
   role=hover;B=b;
   const it=item(), e=L.items[role];
   S.append(pic(it,'model'));
-  P.append(el('h2',b.item),el('p',it.description||'','dim'));
+  const about=el('p',it.description||'','dim');about.title=about.textContent;
+  P.append(el('h2',b.item),about);
   if(role==='frame')P.append(el('span','Archon shards: '+frameShards().filter(Boolean).length+' / 5','chip'),shardRow());
   P.append(statTable(b));
   if(statusRoles().length)P.append(statusSection());
@@ -350,8 +357,8 @@ function canDrop(m,i){
   const s=B.slots[i], arc=ARC.includes(m);
   if(locked(s))return false;
   if(arc!==(s.kind==='Arcane'))return false;
-  if(!$('all').checked&&!fits(m,s.kind))return false;
-  return !B.slots.some((x,n)=>n!==i&&n!==drag?.from&&x.id&&family(find(x.id)?.name||'')===family(m.name));
+  if(!takes(m,s.kind))return false;
+  return !B.slots.some((x,n)=>n!==i&&n!==drag?.from&&same(find(x.id),m));
 }
 function drop(i){
   const d=drag, to=B.slots[i]; drag=null; if(!d)return;
@@ -359,7 +366,7 @@ function drop(i){
   if(!canDrop(m,i)&&d.from===undefined){say(m.name+' does not fit that slot');return}
   if(d.from===undefined){to.id=m.uniqueName;to.rank=m.levelStats.length-1}
   else{const from=B.slots[d.from], other=find(to.id);
-    const ok=(x,slot)=>ARC.includes(x)===(slot.kind==='Arcane')&&($('all').checked||fits(x,slot.kind));
+    const ok=(x,slot)=>ARC.includes(x)===(slot.kind==='Arcane')&&takes(x,slot.kind);
     if(!ok(m,to)||(other&&!ok(other,from))){say('Those cannot trade places');return}
     [from.id,to.id]=[to.id,from.id];[from.rank,to.rank]=[to.rank,from.rank];}
   sel=i;render();
@@ -431,7 +438,7 @@ function modSlot(s,i){
   d.append(top);
   if(m){const f=face(m,s.rank,drain(s),state);draggable(f,{id:s.id,from:i});popOn(f,m,s.rank);
     const row=el('div',null,'ctl'), max=m.levelStats.length-1;
-    row.append(btn('\u2212',()=>{s.rank=Math.max(0,s.rank-1);render()}),el('small',s.rank+'/'+max),btn('+',()=>{s.rank=Math.min(max,s.rank+1);render()}),btn('\u2715',()=>{s.id=null;sel=i;render()}));
+    row.append(btn('\u2212',()=>{s.rank=Math.max(0,s.rank-1);render()}),el('small',s.rank+'/'+max),btn('+',()=>{s.rank=Math.min(max,s.rank+1);render()}),btn('\u2715',()=>{s.id=null;sel=i;render()}),...(m.riven?[btn('Edit',()=>rivenEditor(m))]:[]));
     d.append(f,row);}
   else{const f=el('div',null,'face empty');f.append(el('b',s.id?'Missing from data':s.kind==='Mod'?'':s.kind));if(s.pol){const c=el('span',null,'drain');c.append(polGlyph(s.pol));f.append(c)}d.append(f,el('div',null,'ctl'))}
   return d;
@@ -478,13 +485,15 @@ function renderList(){
   for(const o of $('type').options)o.disabled=!!o.value&&!B.slots.some(x=>x.kind===o.value);
   if($('type').selectedOptions[0]?.disabled)$('type').value='';
   const kind=$('type').value||B.slots[sel].kind, arc=kind==='Arcane', q=$('search').value.toLowerCase(), pf=$('polf').value, rare=$('rarity').value;
-  const used=B.slots.filter((x,i)=>x.id&&!(i===sel&&x.kind===kind)).map(x=>family(find(x.id)?.name||''));
-  const max=m=>m.levelStats.length-1; let list=(arc?ARC:MODS).filter(m=>($('all').checked||fits(m,kind))&&!used.includes(family(m.name))&&(!pf||m.polarity===pf)&&(!rare||m.rarity===rare)&&coachFilter(m)&&(m.name+' '+statsAt(m,max(m)).join(' ')).toLowerCase().includes(q));
+  const used=B.slots.filter((x,i)=>x.id&&!(i===sel&&x.kind===kind)).map(x=>find(x.id));
+  const max=m=>m.levelStats.length-1; let list=(arc?ARC:[...RIVENS,...MODS]).filter(m=>takes(m,kind)&&!used.some(u=>same(u,m))&&(!pf||m.polarity===pf)&&(!rare||m.rarity===rare)&&coachFilter(m)&&(m.name+' '+statsAt(m,max(m)).join(' ')).toLowerCase().includes(q));
   const mode=$('sort').value;
   if(mode==='prime')list=list.filter(m=>/^Primed /.test(m.name)||m.isPrime);
   if(mode==='rank')list.sort((a,b)=>max(b)-max(a)||a.name.localeCompare(b.name));
   else if(mode==='drain')list.sort((a,b)=>Math.abs(b.baseDrain||0)+max(b)-Math.abs(a.baseDrain||0)-max(a));
   else list.sort((a,b)=>a.name.localeCompare(b.name));
+  if(!arc)list.sort((a,b)=>!!b.riven-!!a.riven); // your rivens first, the rest as sorted
+  $('rivens').hidden=!rivenKind();
   $('picktitle').textContent=(arc?'Arcanes':kind==='Mod'?'Mods':kind+' mods')+' ('+list.length+')';
   $('list').replaceChildren(...list.map(m=>{const d=btn('',()=>place(m),'mod '+(m.rarity||''));
     const f=face(m,max(m),arc?null:(kind==='Aura'||kind==='Stance'?-1:1)*(Math.abs(m.baseDrain||0)+max(m)),'');
@@ -565,7 +574,7 @@ async function loadData(){
   D=data;HELM=helm;STATS=stats; // swapped in together, so nothing is drawn from half-loaded data
   prep();$('ver').textContent='Data '+(D.version||'missing')}
 async function refresh(){await loadData();if(typeof badge==='function')badge()}
-async function loadSaved(){saved=await(await fetch('/api/builds')).json();$('builds').replaceChildren(new Option('Load saved…',''),...saved.map((b,i)=>new Option(b.name,i)))}
+async function loadSaved(){saved=await(await fetch('/api/builds')).json();await loadRivens();$('builds').replaceChildren(new Option('Load saved…',''),...saved.map((b,i)=>new Option(b.name,i)))}
 const okBuild=b=>b&&CATS.includes(b.cat)&&Array.isArray(b.slots)&&typeof b.custom==='string'&&D[b.cat].some(x=>x.name===b.item);
 function open_(data){
   if(data.items){ // full loadout
@@ -586,7 +595,7 @@ const markClean=()=>{cleanCopy=JSON.stringify(L);paintName()};
 const dirty=()=>JSON.stringify(L)!==cleanCopy;
 const remember=name=>{try{name?localStorage.setItem('lastloadout',name):localStorage.removeItem('lastloadout')}catch{}};
 const lastLoadout=()=>{try{return localStorage.getItem('lastloadout')}catch{return null}};
-function paintName(){$('lname').replaceChildren(L.name,...(dirty()?[el('small','unsaved changes','dim')]:[]))}
+function paintName(){$('lname').replaceChildren(el('b',L.name),...(dirty()?[el('small','unsaved changes','dim')]:[]))}
 const taken=(name,mine)=>name.toLowerCase()!==mine.toLowerCase()&&saved.find(b=>b.name.toLowerCase()===name.toLowerCase());
 async function save(){
   const name=await ask({title:'Save loadout',label:'Loadout name',value:L.name,ok:'Save',
@@ -611,7 +620,7 @@ $('rename').onclick=async()=>{
 $('builds').onchange=()=>{const b=saved[$('builds').value];$('builds').value='';if(b)try{open_(b);markClean();remember(b.name)}catch(e){say(e.message)}};
 $('del').onclick=async()=>{if(saved.some(b=>b.name===L.name)&&confirm('Delete saved loadout "'+L.name+'"?')){await post('/api/delete',{name:L.name});if(lastLoadout()===L.name)remember(null);await loadSaved();say('Moved to builds/history')}else say('Nothing saved under that name')};
 $('export').onclick=async()=>{
-  const file=(L.name||'loadout').replace(/[\\/:*?"<>|]/g,'-')+'.json', text=JSON.stringify(L,null,1);
+  const file=(L.name||'loadout').replace(/[\\/:*?"<>|]/g,'-')+'.json', text=JSON.stringify({...L,rivens:rivensIn(L)},null,1);
   const done=where=>{const d=el('div');d.append(el('p',where),el('p','This is a backup copy of the loadout. Import loads it back.','dim'));screen('Loadout exported','',d,[btn('OK',closeAct)]);$('act').classList.add('snug')};
   if(window.showSaveFilePicker)try{ // Windows asks where to put it
     const h=await showSaveFilePicker({suggestedName:file,types:[{description:'Vitruvian loadout',accept:{'application/json':['.json']}}]});
@@ -621,7 +630,7 @@ $('export').onclick=async()=>{
   done('Saved to your Downloads folder as "'+file+'"');
 };
 $('importb').onclick=()=>$('import').click();
-$('import').onchange=async e=>{try{open_(JSON.parse(await e.target.files[0].text()));say('Imported. Click Save to keep it.')}catch{say('That file is not a build.')}e.target.value=''};
+$('import').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());open_(data);const n=await takeRivens(data.rivens);if(n)renderArsenal();say('Imported'+(n?' with '+n+(n>1?' rivens':' riven'):'')+'. Click Save to keep it.')}catch{say('That file is not a build.')}e.target.value=''};
 $('update').onclick=async()=>{say('Checking…');try{const j=await post('/api/update',{});await refresh();renderArsenal();say(j.problems?.length?'Some sources failed: '+j.problems.join('; '):j.updated?'Updated':'Already current')}catch(e){say('Update failed: '+e.message)}};
 $('swapq').oninput=renderSwap;$('swapx').onclick=()=>$('swap').close();
 for(const id of ['custom','notes'])$(id).oninput=()=>{B[id]=$(id).value;renderStats()};

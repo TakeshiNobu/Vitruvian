@@ -269,10 +269,9 @@ function capacity(b){
 }
 // one copy of a mod per item, and one riven
 const oneOf=m=>m?.riven?'riven':family(m?.name||'');
-const myRivens=()=>typeof RIVENS==='undefined'?[]:RIVENS;
 function candidates(b,kind,easy=coachEasy){
   const used=new Set(b.slots.map(s=>oneOf(find(s.id))));
-  return [...myRivens(),...MODS].filter(m=>fits(m,kind)&&!used.has(oneOf(m))&&coachFits(m)&&(!easy||easyMod(m))&&!/Only compatible with|cannot be modified/i.test(m.description||''));
+  return [...RIVENS,...MODS].filter(m=>fits(m,kind)&&!used.has(oneOf(m))&&coachFits(m)&&(!easy||easyMod(m))&&!/Only compatible with|cannot be modified/i.test(m.description||''));
 }
 // best mods for one slot, by how far they move the score
 function bestFor(b,i,model,limit){

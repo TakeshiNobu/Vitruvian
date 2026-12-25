@@ -138,7 +138,7 @@ function metaScreen(model){
     if(p.shards.length)box.append(coachCard('info','Archon shards for this build',(frameShards().some(Boolean)?'The shards you have are already counted. Best use of the empty slots: ':'This frame has no shards yet. Best use of the five slots: ')+
       p.shards.map(x=>x.n+' '+x.x.c+' with '+shardBonus(x.x)).join(', ')+'.'));
     for(const n of p.notes)box.append(el('p',n,'dim'));
-    const how=model.kind==='frame'?'conditional bonuses at max':model.kind==='weapon'?'conditional bonuses at max'+(isMelee(B)?', '+META_COMBO+'x combo':'')+' and '+META_STATUSES+' status types on the target'+(myRivens().some(m=>fits(m,'Mod'))?'. Rivens you have added are included':''):'';
+    const how=model.kind==='frame'?'conditional bonuses at max':model.kind==='weapon'?'conditional bonuses at max'+(isMelee(B)?', '+META_COMBO+'x combo':'')+' and '+META_STATUSES+' status types on the target'+(RIVENS.some(m=>fits(m,'Mod'))?'. Rivens you have added are included':''):'';
     box.append(el('p','How it was picked: the calculator tried every mod in the game data'+(how?' with '+how:'')+'. '+
       (model.kind==='weapon'?'Not counted: enemy armor and weaknesses, faction mods (swap a Bane or Expel mod in for a known enemy), and mods whose effect the calculator cannot read, such as Hunter Munitions.':model.kind==='frame'?'Not counted: augments, damage reduction from abilities, squad buffs, and arcanes that work by chance, such as Arcane Guardian.':'Not counted: companion attack and abilities.'),'dim'));
   }
