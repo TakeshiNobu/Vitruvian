@@ -738,11 +738,46 @@ function shardSummary(){
     row.append(name,el('b',shardAmount(x,n),'buff'));box.append(row)}
   return box;
 }
+// Tauforged shards burn. The flames are worked out once and tinted once per color, as a strip of frames;
+// after that CSS only slides the strip, so a burning shard costs next to nothing.
+const FIRE={n:24,size:112,secs:1.4,heat:null,strips:{}};
+function fireHeat(){
+  const {n,size}=FIRE, out=new Float32Array(n*size*size), clamp=v=>Math.max(0,Math.min(1,v)), ease=t=>t*t*(3-2*t);
+  // smooth noise that repeats every `wrap` steps along the shard, so the last frame leads back into the first
+  const rnd=(a,b,k)=>{const h=Math.sin(a*127.1+b*311.7+k*74.7)*43758.5453;return h-Math.floor(h)};
+  const noise=(a,b,wrap,k)=>{const i=Math.floor(a), j=Math.floor(b), x=ease(a-i), y=ease(b-j), m=q=>((q%wrap)+wrap)%wrap;
+    const top=rnd(i,m(j),k)*(1-x)+rnd(i+1,m(j),k)*x, low=rnd(i,m(j+1),k)*(1-x)+rnd(i+1,m(j+1),k)*x;return top*(1-y)+low*y};
+  for(let f=0,o=0;f<n;f++)for(let y=0;y<size;y++)for(let x=0;x<size;x++,o++){
+    // up: 0 at the low right end, 1 at the top left tip, which is the way every shard leans
+    const X=x/size-.5, Y=y/size-.5, up=.5-(X+Y)/1.36, side=(X-Y)*Math.SQRT1_2, t=f/n;if(up<0||up>1)continue;
+    const s=Math.abs(side+(noise(side*4+9,up*3-t*2,2,1)-.5)*.2*up), wide=.36*Math.pow(clamp(up/.34),.5)*Math.pow(1-up,.42);if(s>=wide)continue;
+    const lick=noise(side*17+30,up*4.5-t*6,6,2)*.6+noise(side*34+60,up*9-t*12,12,3)*.4;
+    out[o]=clamp((1-s/wide)*1.25+lick*1.7-1.02-up*.25)*clamp(up*7)}
+  return out;
+}
+function fireStrip(color){
+  if(FIRE.strips[color])return FIRE.strips[color];
+  const {n,size}=FIRE, heat=FIRE.heat??=fireHeat(), cv=el('canvas'), g=cv.getContext('2d'), rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+  cv.width=n*size;cv.height=size;const im=g.createImageData(cv.width,size), px=im.data;
+  for(let i=0;i<heat.length;i++){const h=heat[i];if(!h)continue;
+    const f=Math.floor(i/size/size), at=i-f*size*size, o=(Math.floor(at/size)*cv.width+f*size+at%size)*4, white=Math.max(0,h-.55)*1.3;
+    for(let c=0;c<3;c++){const v=Math.min(255,rgb[c]*(.6+h*.75));px[o+c]=v+(255-v)*white}
+    px[o+3]=255*Math.min(1,h*1.7)}
+  g.putImageData(im,0,0);return FIRE.strips[color]='url('+cv.toDataURL()+')';
+}
+function shardFire(color){
+  const f=el('span',null,'fire'), s=el('i');s.style.backgroundImage=fireStrip(color);
+  s.style.animationDelay=-(performance.now()/1000%FIRE.secs)+'s'; // a redraw of the screen carries on where the fire was
+  f.append(s);return f;
+}
 function shardPic(x){
   const d=el('span',null,'gem'+(x?' lit'+(x.tau?' tau':''):''));
   if(!x)return d;
-  d.style.setProperty('--c',SHARDS[x.c][0]);
-  const base=SHARDS[x.c][1], i=el('img');i.alt='';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();i.src=CDN+(x.tau?TAUIMG[base]:base)+'.png';d.append(i);return d;
+  const [color,base]=SHARDS[x.c], img=name=>{const i=el('img');i.alt='';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();i.src=CDN+name+'.png';return i};
+  d.style.setProperty('--c',color);
+  // the Tauforged picture is only the glow, so it goes over the shard itself
+  if(x.tau)d.append(shardFire(color),img(base),img(TAUIMG[base]));else d.append(img(base));
+  return d;
 }
 function shardRow(){
   const all=frameShards(), row=el('div',null,'shards');
