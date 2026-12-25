@@ -63,12 +63,15 @@ fn refinement(name: &str) -> &str {
     "Intact"
 }
 
+/// The data lists the Helminth as a Warframe. It is not one you can play, so the codex leaves it out; the rest of the app keeps it.
+fn not_a_frame(file: &str, name: &str) -> bool { file == "Warframes" && name == "Helminth" }
+
 /// Rows of one data file grouped by page name, in file order.
 fn entries<'a>(file: &str, rows: &'a Value) -> Vec<(String, Vec<&'a Value>)> {
     let mut at: HashMap<String, usize> = HashMap::new();
     let mut out: Vec<(String, Vec<&Value>)> = Vec::new();
     for x in list(rows) {
-        if file != "Relics" && x.get("excludeFromCodex").is_some_and(truthy) || unreleased(file, x) { continue; }
+        if file != "Relics" && x.get("excludeFromCodex").is_some_and(truthy) || unreleased(file, x) || not_a_frame(file, text(x, "name")) { continue; }
         let n = entry_name(file, x);
         match at.get(&n) {
             Some(&i) => out[i].1.push(x),
@@ -131,8 +134,74 @@ fn group(file: &str, x: &Value) -> Value {
         "Enemy" => field(x, "type"),
         "Relics" => if ["Lith", "Meso", "Neo", "Axi", "Requiem", "Vanguard"].contains(&first) { first.into() } else { "Other".into() },
         "Arcanes" => match text(x, "type") { "Bow Arcane" | "Shotgun Arcane" => "Primary".into(), "Arcane" | "" => "Other".into(), t => t.trim_end_matches(" Arcane").into() },
+        "Warframes" => if text(x, "type") == "Necramech" { "Necramech".into() } else { version(text(x, "name")).into() },
+        "Primary" | "Secondary" => file.into(),
+        "Melee" => if text(x, "type") == "Zaw Component" { "Zaw parts".into() } else { "Melee".into() },
+        "Arch-Gun" | "Arch-Melee" => "Archwing".into(),
+        "SentinelWeapons" => "Companion".into(),
+        "Mods" => mod_group(x).into(),
+        "Resources" | "Gear" | "Fish" | "Misc" | "Archwing" => object_group(text(x, "type")).into(),
         _ => Value::Null,
     }
+}
+
+fn mod_group(x: &Value) -> &'static str {
+    match text(x, "type") {
+        t if t.ends_with("Riven Mod") => "Rivens",
+        "Warframe Mod" => match text(x, "compatName") { "WARFRAME" => "Warframe", "AURA" => "Aura", _ => "Warframe augments" },
+        "Primary Mod" | "Shotgun Mod" => "Primary",
+        "Secondary Mod" => "Secondary",
+        "Melee Mod" => "Melee",
+        "Stance Mod" => "Stance",
+        "Companion Mod" => "Companion",
+        "Archwing Mod" | "Arch-Gun Mod" | "Arch-Melee Mod" => "Archwing",
+        "Necramech Mod" => "Necramech",
+        "Plexus Mod" => "Railjack",
+        "Parazon Mod" => "Parazon",
+        "K-Drive Mod" => "K-Drive",
+        "Tektolyst Artifact Mod" => "Tektolyst",
+        _ => "Other",
+    }
+}
+
+fn object_group(kind: &str) -> &'static str {
+    match kind {
+        "Resource" | "Alloy" | "Currency" => "Resources",
+        "Gem" | "Cut Gem" => "Gems",
+        "Plant" => "Plants",
+        "Gear" | "Specter" => "Gear",
+        "Fish" | "Fish Bait" | "Fish Part" => "Fishing",
+        "Conservation Tag" => "Conservation",
+        "Pet Resource" | "Pet Collar" => "Companion",
+        "Focus Lens" | "Eidolon Shard" => "Focus",
+        "Equipment Adapter" => "Forma & adapters",
+        "Ayatan Sculpture" | "Ayatan Star" => "Ayatan",
+        "Medallion" => "Medallions",
+        "Kitgun Component" => "Kitgun parts",
+        "Amp" => "Amp parts",
+        "K-Drive Component" => "K-Drive parts",
+        "Archwing" => "Archwings",
+        "Orbiter" | "Ship Segment" | "Extractor" => "Ship",
+        "Captura" | "Simulacrum" => "Scenes",
+        "Nightwave Challenge" => "Nightwave",
+        _ => "Other",
+    }
+}
+
+/// Which version of a Warframe or weapon this is, from its name.
+fn version(name: &str) -> &'static str {
+    const SYNDICATE: [&str; 6] = ["Rakta", "Sancti", "Secura", "Synoid", "Telos", "Vaykor"];
+    let first = name.split([' ', '-']).next().unwrap_or("");
+    let has = |w: &str| name.split(' ').any(|x| x == w);
+    if has("Umbra") { return "Umbra"; }
+    for v in ["Prime", "Prisma", "Vandal", "Wraith", "Kuva", "Tenet", "Coda"] { if has(v) { return v; } }
+    if SYNDICATE.contains(&first) { "Syndicate" } else if ["Mk1", "Dex", "Carmine", "Mara", "Ceti"].contains(&first) { "Special" } else { "Base" }
+}
+
+/// The second row of buttons, for weapons only: the first is the slot, this is the version.
+fn weapon_version(file: &str, x: &Value) -> Value {
+    let weapon = matches!(file, "Primary" | "Secondary" | "Melee" | "Arch-Gun" | "Arch-Melee" | "SentinelWeapons");
+    if weapon && text(x, "type") != "Zaw Component" { version(text(x, "name")).into() } else { Value::Null }
 }
 
 fn components_by_id(rows: &Value) -> HashMap<&str, &Value> {
@@ -389,7 +458,7 @@ pub fn index(store: &Store) -> Value {
     let changes = load_changes(store);
     Value::Array(CATEGORIES.iter().map(|(id, title, files)| {
         let count: usize = files.iter().map(|f| entries(f, &rows(store, f, 200)).len()).sum();
-        let changed = changes.keys().filter(|c| files.contains(&c.split('|').next().unwrap_or(""))).count();
+        let changed = changes.keys().filter_map(|c| c.split_once('|')).filter(|(f, n)| files.contains(f) && !not_a_frame(f, n)).count();
         json!({"id": id, "title": title, "count": count, "changed": changed})
     }).collect())
 }
@@ -407,7 +476,7 @@ pub fn listing(store: &Store, cat: &str) -> Res<Value> {
                 let x = same[0];
                 let sub = if truthy(&x["type"]) { field(x, "type") } else { json!(f) };
                 let mut card = json!({"file": f, "name": name, "sub": sub, "in": title, "imageName": x["imageName"],
-                    "wikiaThumbnail": x["wikiaThumbnail"], "category": x["category"], "group": group(f, x),
+                    "wikiaThumbnail": x["wikiaThumbnail"], "category": x["category"], "group": group(f, x), "version": weapon_version(f, x),
                     "mr": x["masteryReq"], "vaulted": x["vaulted"], "changed": changes.contains_key(&format!("{f}|{name}"))});
                 if let Some(o) = card.as_object_mut() { o.retain(|_, v| !v.is_null()); }
                 out.push(card);
@@ -579,6 +648,14 @@ mod tests {
         assert_eq!(group("Relics", &json!({"name": "Axi A1 Intact"})), "Axi");
         assert_eq!(group("Relics", &json!({"name": "Void Relic"})), "Other");
         assert_eq!(group("Arcanes", &json!({"name": "Shotgun Vendetta", "type": "Shotgun Arcane"})), "Primary");
+        assert_eq!(group("Mods", &json!({"name": "Rifle Riven Mod", "type": "Rifle Riven Mod"})), "Rivens");
+        assert_eq!(group("Mods", &json!({"name": "Hell's Chamber", "type": "Shotgun Mod"})), "Primary");
+        assert_eq!(group("Mods", &json!({"name": "Abating Link", "type": "Warframe Mod", "compatName": "Trinity"})), "Warframe augments");
+        assert_eq!(group("Misc", &json!({"name": "Forma", "type": "Equipment Adapter"})), "Forma & adapters");
+        for (name, v) in [("Excalibur Umbra", "Umbra"), ("Ash Prime", "Prime"), ("Ash", "Base"), ("Kuva Bramma", "Kuva"), ("Vaykor Hek", "Syndicate"), ("Mk1-Braton", "Special")] {
+            assert_eq!(group("Warframes", &json!({"name": name, "type": "Warframe"})), v);
+        }
+        assert_eq!(entries("Warframes", &json!([{"name": "Helminth"}, {"name": "Ash"}])).len(), 1);
         assert_eq!(group("Arcanes", &json!({"name": "Arcane Energize", "type": "Warframe Arcane"})), "Warframe");
     }
 

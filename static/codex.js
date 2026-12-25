@@ -1,6 +1,6 @@
 // ---------- codex ----------
 let CX={view:'home'}, cxIndex=[], cxTurn=0;
-const cxClean=c=>c&&{view:c.view,cat:c.cat,title:c.title,file:c.file,name:c.name,q:c.q,g:c.g,sort:c.sort,n:c.n,y:c.y};
+const cxClean=c=>c&&{view:c.view,cat:c.cat,title:c.title,file:c.file,name:c.name,q:c.q,g:c.g,v:c.v,sort:c.sort,n:c.n,y:c.y};
 const getJSON=async u=>{const r=await fetch(u),j=await r.json();if(!r.ok)throw Error(j.error);return j};
 const wiki=x=>/^https:\/\/wiki\.warframe\.com\//.test(x.wikiaUrl||'')?x.wikiaUrl:'https://wiki.warframe.com/w/'+encodeURIComponent(x.name.replace(/ /g,'_'));
 const link=(text,url)=>{const a=el('a',text);if(/^https:\/\//.test(url||'')){a.href=url;a.target='_blank';a.rel='noreferrer noopener'}return a};
@@ -21,8 +21,11 @@ async function openCodex(state){
     else{const page=await getJSON('/api/entry?file='+encodeURIComponent(CX.file)+'&name='+encodeURIComponent(CX.name));if(turn===cxTurn)drawPage(page)}
   }catch(e){body.replaceChildren(el('p','Could not open this page: '+e.message+'. Open About and click "Update game data".','bad'))}
 }
-// Buttons across the top that narrow a list: relic eras, arcane kinds, factions. The game's order, not the alphabet's.
-const CXGROUPS={relics:['Lith','Meso','Neo','Axi','Requiem','Vanguard','Other'],arcanes:['Warframe','Primary','Secondary','Melee','Operator','Amp','Kitgun','Zaw','Other'],
+// Buttons across the top that narrow a list. The order here is the game's or the most used first, not the alphabet's.
+const CXGROUPS={warframes:['Base','Prime','Umbra','Necramech'],weapons:['Primary','Secondary','Melee','Companion','Archwing','Zaw parts'],
+  mods:['Warframe','Warframe augments','Aura','Primary','Secondary','Melee','Stance','Rivens','Companion','Archwing','Necramech','Railjack','Parazon','K-Drive','Tektolyst','Other'],
+  objects:['Resources','Gems','Plants','Gear','Fishing','Conservation','Companion','Focus','Forma & adapters','Ayatan','Medallions','Kitgun parts','Amp parts','K-Drive parts','Archwings','Ship','Scenes','Nightwave','Other'],
+  relics:['Lith','Meso','Neo','Axi','Requiem','Vanguard','Other'],arcanes:['Warframe','Primary','Secondary','Melee','Operator','Amp','Kitgun','Zaw','Other'],
   factions:['Grineer','Corpus','Corrupted','Infested','Sentient','Narmer','Murmur','Stalker','Techrot','Scaldra','Anarchs','Sump Dazannah','Fornax Drowners','Duviri','Wildlife','Other']};
 const FACTIONART={Grineer:'IconGrineerOn(xWhite).png?28616',Corpus:'IconCorpusOn(xWhite).png?9a680',Corrupted:'IconOrokinOn(xWhite).png?07e7d',Infested:'Infestation(xWhite).svg?f34ff',
   Sentient:'SentientFactionIcon(xWhite).png?19c23',Narmer:'IconNarmer(xWhite).png?1337d','Murmur':'MurmurIcon(xWhite).png?e4daf',Stalker:'StalkerSigil(SxWhite).png?d3bc8',Techrot:'TechrotIcon(xWhite).png?5b58e',
@@ -31,14 +34,23 @@ const factionPic=(f,cls='fac')=>{const [name,v]=FACTIONART[f].split('?'), file=e
   return pic({imageName:null,wikiaThumbnail:'https://wiki.warframe.com/images/'+(/svg$|^IconFornax/.test(name)?'':'thumb/'+file+'/64px-')+file+'?'+v},cls)};
 // an enemy the wiki has no picture of shows its faction's emblem
 const cxPic=(x,cls)=>x.file==='Enemy'&&!x.wikiaThumbnail&&FACTIONART[x.group]?factionPic(x.group,cls+' emblem'):pic(x,cls);
+const CXVERSIONS=['Base','Prime','Umbra','Prisma','Vandal','Wraith','Syndicate','Kuva','Tenet','Coda','Special'];
 function drawGroups(){
-  const n={};for(const x of CX.items)if(x.group)n[x.group]=(n[x.group]||0)+1;
-  const known=CXGROUPS[CX.cat]||[], names=[...known.filter(g=>n[g]),...Object.keys(n).filter(g=>!known.includes(g))];
-  $('cxgroups').hidden=names.length<2;if(names.length<2)return;
-  if(!n[CX.g])CX.g=undefined;
-  $('cxgroups').replaceChildren(...[undefined,...names].map(g=>{
-    const b=btn('',()=>{CX.g=g;for(const c of $('cxgroups').children)c.setAttribute('aria-pressed',c===b);scrollTo(0,0);drawList();keepList()});
-    if(FACTIONART[g])b.append(factionPic(g));b.append(el('span',g||'All'),el('small',g?n[g]:CX.items.length));b.setAttribute('aria-pressed',CX.g===g);return b}));
+  // one row per question: `field` is what the entries carry, `at` is where the choice is kept
+  const row=(field,at,known,all,items)=>{
+    const n={};for(const x of items)if(x[field])n[x[field]]=(n[x[field]]||0)+1;
+    const names=[...known.filter(g=>n[g]),...Object.keys(n).filter(g=>!known.includes(g))];
+    if(!n[CX[at]])CX[at]=undefined;
+    if(names.length<2)return null;
+    const r=el('div',null,'cxrow');
+    r.append(...[undefined,...names].map(g=>{
+      const b=btn('',()=>{CX[at]=g;drawGroups();[...$('cxgroups').querySelectorAll('button')].find(c=>c.dataset.at===at&&c.dataset.g===(g||''))?.focus({preventScroll:true});scrollTo(0,0);drawList();keepList()});
+      if(CX.cat==='factions'&&FACTIONART[g])b.append(factionPic(g));b.append(el('span',g||all),el('small',g?n[g]:items.length));
+      b.dataset.at=at;b.dataset.g=g||'';b.setAttribute('aria-pressed',CX[at]===g);return b}));
+    return r};
+  const first=row('group','g',CXGROUPS[CX.cat]||[],'All',CX.items);
+  const second=row('version','v',CXVERSIONS,'All versions',CX.items.filter(x=>!CX.g||x.group===CX.g));
+  $('cxgroups').replaceChildren(...[first,second].filter(Boolean));$('cxgroups').hidden=!first&&!second;
 }
 // remember where you were in a list, so Back returns to the same filter, search and scroll position
 function keepList(){
@@ -47,7 +59,7 @@ function keepList(){
 }
 function drawList(keep){
   const q=$('cxsearch').value.toLowerCase(), mode=$('cxsort').value;
-  let list=CX.items.filter(x=>(!CX.g||x.group===CX.g)&&(x.name+' '+x.sub).toLowerCase().includes(q));
+  let list=CX.items.filter(x=>(!CX.g||x.group===CX.g)&&(!CX.v||x.version===CX.v)&&(x.name+' '+x.sub).toLowerCase().includes(q));
   if(mode==='mr')list=[...list].sort((a,b)=>(b.mr||0)-(a.mr||0));
   if(mode==='new')list=list.filter(x=>x.changed);
   if(mode==='open')list=list.filter(x=>!x.vaulted);
