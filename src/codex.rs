@@ -32,6 +32,19 @@ fn truthy(v: &Value) -> bool {
 }
 fn unique(v: &Value) -> &str { let u = text(v, "uniqueName"); if u.is_empty() { text(v, "name") } else { u } }
 
+/// Mods in the game's files that players could never get, or only by a bug that was quickly closed. Checked against
+/// the WARFRAME Wiki on 2026-12-25. Items that left the game's stores or events are not here: people still own them.
+const NEVER_RELEASED: [&str; 9] = ["Cannonade", "Fizzbang Flourish", "Necramech Stamina", "Primed Charged Chamber", "Primed Electrified Barrel",
+    "Primed Streamline", "Resilient Focus", "Sampleantiqueupgrade", "Soaring Truth"];
+
+/// Was this mod or arcane never released? Besides the list above, that is anything the game hides from its own codex
+/// that has no wiki page and nowhere to get it (Arcane Liquid). It shows up by itself once the data has either.
+pub fn unreleased(file: &str, x: &Value) -> bool {
+    if !matches!(file, "Mods" | "Arcanes") { return false; }
+    NEVER_RELEASED.contains(&text(x, "name"))
+        || (x["codexSecret"] == true && !truthy(&x["wikiAvailable"]) && !truthy(&x["drops"]) && truthy(&x["levelStats"]))
+}
+
 fn entry_name(file: &str, x: &Value) -> String {
     let n = text(x, "name");
     if file == "Relics" {
@@ -54,7 +67,7 @@ fn entries<'a>(file: &str, rows: &'a Value) -> Vec<(String, Vec<&'a Value>)> {
     let mut at: HashMap<String, usize> = HashMap::new();
     let mut out: Vec<(String, Vec<&Value>)> = Vec::new();
     for x in list(rows) {
-        if file != "Relics" && x.get("excludeFromCodex").is_some_and(truthy) { continue; }
+        if file != "Relics" && x.get("excludeFromCodex").is_some_and(truthy) || unreleased(file, x) { continue; }
         let n = entry_name(file, x);
         match at.get(&n) {
             Some(&i) => out[i].1.push(x),
@@ -66,6 +79,19 @@ fn entries<'a>(file: &str, rows: &'a Value) -> Vec<(String, Vec<&'a Value>)> {
 
 fn components_by_id(rows: &Value) -> HashMap<&str, &Value> {
     list(rows).iter().map(|c| (text(c, "uniqueName"), c)).collect()
+}
+
+/// Which stances go on which melee weapon: the tags the game itself matches them by, for every stance and every weapon that takes one.
+fn stances(weapons: &Value, upgrades: &Value) -> Value {
+    let rows = |v: &Value| v.as_object().cloned().unwrap_or_default();
+    let mut out: Map<String, Value> = rows(upgrades).into_iter().filter(|(_, u)| text(u, "type") == "STANCE")
+        .map(|(id, u)| (id, field(&u, "compatibilityTags"))).collect();
+    let known: HashSet<Value> = out.values().flat_map(|t| list(t).iter().cloned()).collect();
+    for (id, w) in rows(weapons) {
+        let tags: Vec<Value> = list(&w["compatibilityTags"]).iter().filter(|t| known.contains(*t)).cloned().collect();
+        if !tags.is_empty() { out.insert(id, tags.into()); }
+    }
+    Value::Object(out)
 }
 
 // ---------- side sources ----------
@@ -150,8 +176,10 @@ pub fn side_sources(store: &Store, versions: &mut Map<String, Value>, force: boo
     match patches { Ok(v) => { versions.insert("patches".into(), v.into()); } Err(e) => problems.push(format!("patch notes: {e}")) }
 
     let recipes = (|| -> Res<String> {
-        let (v, got) = npm(store, RECIPES, &["package/ExportRecipes.json"], seen(versions, "recipes", "recipes").as_deref())?;
+        let had = if store.has("stances") { seen(versions, "recipes", "recipes") } else { None };
+        let (v, got) = npm(store, RECIPES, &["package/ExportRecipes.json", "package/ExportWeapons.json", "package/ExportUpgrades.json"], had.as_deref())?;
         if let Some(got) = got {
+            store.save("stances", &stances(&got[1], &got[2]))?;
             let mut out = Map::new();
             for r in got[0].as_object().ok_or("unexpected recipe file")?.values() {
                 let result = text(r, "resultType");
@@ -434,4 +462,27 @@ pub fn entry(store: &Store, file: &str, name: &str) -> Res<Value> {
     x.insert("changes".into(), load_changes(store).get(&key).cloned().unwrap_or(Value::Null));
     x.insert("extra".into(), store.extras().get(&key).cloned().unwrap_or(Value::Null));
     Ok(Value::Object(x))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{entries, stances, unreleased};
+    use serde_json::json;
+
+    #[test]
+    fn never_released_items_are_left_out() {
+        let liquid = json!({"name": "Arcane Liquid", "codexSecret": true, "levelStats": [{"stats": ["+17%"]}]});
+        let hidden_but_real = json!({"name": "Primed Flow", "codexSecret": true, "wikiAvailable": true, "levelStats": [{"stats": ["+1%"]}]});
+        let old_event = json!({"name": "Primed Chamber", "codexSecret": true, "wikiAvailable": true, "levelStats": [{"stats": ["+1%"]}]});
+        assert!(unreleased("Arcanes", &liquid) && unreleased("Mods", &json!({"name": "Primed Streamline", "wikiAvailable": true})));
+        assert!(!unreleased("Mods", &hidden_but_real) && !unreleased("Mods", &old_event) && !unreleased("Resources", &liquid));
+        assert_eq!(entries("Arcanes", &json!([liquid, hidden_but_real])).len(), 1);
+    }
+
+    #[test]
+    fn stances_follow_the_games_own_tags() {
+        let got = stances(&json!({"/Syam": {"compatibilityTags": ["NIKANAS_STANCE", "OTHER"]}, "/Gun": {"compatibilityTags": ["AOE"]}}),
+            &json!({"/Blind": {"type": "STANCE", "compatibilityTags": ["NIKANAS_STANCE"]}, "/Mod": {"type": "MELEE", "compatibilityTags": ["AOE"]}}));
+        assert_eq!(got, json!({"/Blind": ["NIKANAS_STANCE"], "/Syam": ["NIKANAS_STANCE"]}));
+    }
 }
