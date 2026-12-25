@@ -11,6 +11,8 @@ span.thumb{height:112px}.emblem{opacity:.35;padding:12%}
 .cxrow+.cxrow button{padding-block:3px;font-size:14px}
 .fac{width:22px;height:22px;object-fit:contain;opacity:.85}
 #cxbody>.cxgrid .thumb{height:112px}
+/* a name with one very long word breaks instead of widening the page */
+.cxgrid b,.cxgrid small{max-width:100%;overflow-wrap:anywhere}
 @media(min-width:1700px){#cxbody{max-width:1960px}}
 /* eight sections sit four to a row */
 .cxhome{max-width:1360px;margin-inline:auto}
