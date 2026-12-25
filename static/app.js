@@ -379,7 +379,7 @@ function hidePop(){clearTimeout(popTimer);$('pop').hidden=true}
 function popOn(node,m,rank){
   node.onmouseenter=()=>{clearTimeout(popTimer);popTimer=setTimeout(()=>{if(drag||!node.isConnected)return;
     const p=$('pop'), img=pic(m,'popimg');img.loading='eager';
-    p.className=m.rarity||'';p.replaceChildren(img,el('b',m.name),...statsAt(m,rank).map(t=>el('p',t)),el('small','Rank '+rank+' / '+(m.levelStats.length-1),'dim'));p.hidden=false;
+    p.className=m.rarity||'';p.replaceChildren(img,el('b',m.name),...statsAt(m,rank).map(t=>el('p',t)),...coachWhy(node),el('small','Rank '+rank+' / '+(m.levelStats.length-1),'dim'));p.hidden=false;
     const place=()=>{const r=node.getBoundingClientRect(), w=p.offsetWidth, h=p.offsetHeight;
       p.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';
       p.style.top=Math.max(8,Math.min(innerHeight-h-8,r.top+r.height/2-h/2))+'px'};
@@ -473,7 +473,7 @@ function renderList(){
   if($('type').selectedOptions[0]?.disabled)$('type').value='';
   const kind=$('type').value||B.slots[sel].kind, arc=kind==='Arcane', q=$('search').value.toLowerCase(), pf=$('polf').value, rare=$('rarity').value;
   const used=B.slots.filter((x,i)=>x.id&&!(i===sel&&x.kind===kind)).map(x=>family(find(x.id)?.name||''));
-  const max=m=>m.levelStats.length-1; let list=(arc?ARC:MODS).filter(m=>($('all').checked||fits(m,kind))&&!used.includes(family(m.name))&&(!pf||m.polarity===pf)&&(!rare||m.rarity===rare)&&(m.name+' '+statsAt(m,max(m)).join(' ')).toLowerCase().includes(q));
+  const max=m=>m.levelStats.length-1; let list=(arc?ARC:MODS).filter(m=>($('all').checked||fits(m,kind))&&!used.includes(family(m.name))&&(!pf||m.polarity===pf)&&(!rare||m.rarity===rare)&&coachFilter(m)&&(m.name+' '+statsAt(m,max(m)).join(' ')).toLowerCase().includes(q));
   const mode=$('sort').value;
   if(mode==='prime')list=list.filter(m=>/^Primed /.test(m.name)||m.isPrime);
   if(mode==='rank')list.sort((a,b)=>max(b)-max(a)||a.name.localeCompare(b.name));
@@ -508,6 +508,7 @@ function renderStats(){
   // Condition Overload on melee; a few gun mods (Galvanized) count statuses too
   $('statuslab').hidden=!melee&&!B.slots.some(s=>{const m=find(s.id);return m&&/per Status Type/i.test(statsAt(m,s.rank).join(' '))});
   const now=results(B); if(now.skipped.length){$('out').append(el('h3','Not counted'));now.skipped.forEach(x=>$('out').append(el('p',x,'dim')))}
+  renderCoach();
 }
 function renderForma(){
   const e=L.items[role], b=btn('Forma: '+(e.forma||0),()=>{const v=prompt('How many forma on '+B.item+'?',e.forma||0);if(v!==null&&/^\d{1,3}$/.test(v.trim())){e.forma=+v;renderForma()}},'chip');
