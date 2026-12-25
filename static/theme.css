@@ -259,15 +259,13 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 .heart:hover svg{stroke:#ff8f9b}.heart.on svg{fill:#ff5f73;stroke:#ff5f73}
 
 /* ---- status effects on the arsenal panel ---- */
-.status{container-type:inline-size}
-.status h3{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin:10px 0 0;color:var(--gold-hi);font-size:18px;letter-spacing:.14em;text-transform:uppercase}
+.status h3{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin:7px 0 0;color:var(--gold-hi);font-size:18px;letter-spacing:.14em;text-transform:uppercase}
 .status h3 small{font:12px var(--ui);letter-spacing:0;text-transform:none}
-.status h4{margin:4px 0 2px;color:var(--gold);font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
-.stgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.stbtn{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:5px 0 5px;background:none;border-color:transparent;font-size:11px;line-height:1.1}
-@container(min-width:330px){.stgrid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.status h4{margin:3px 0 0;color:var(--gold);font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.stgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px 4px}
+.stbtn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:3px 0 4px;background:none;border-color:transparent;font-size:11px;line-height:1.1}
 #preview>p.dim{margin-block:4px 8px;font-size:17px;line-height:1.35}#preview td{padding-block:1px}#preview td.big{line-height:1.15}
-.stbtn .st{width:27px;height:27px}.stbtn .st svg{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--k) 55%,transparent))}
+.stbtn .st{width:26px;height:26px}.stbtn .st svg{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--k) 55%,transparent))}
 .stbtn:hover,.stbtn:focus-visible{border-color:var(--k);color:var(--ivory);background:color-mix(in srgb,var(--k) 12%,transparent);box-shadow:none}
 .stbtn.live>span:last-child{text-decoration:underline;text-decoration-color:var(--k);text-decoration-thickness:2px;text-underline-offset:3px}
 
@@ -317,7 +315,7 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 .slabel{position:absolute;width:max-content;max-width:25cqw;line-height:1.2;pointer-events:none;text-align:center;text-shadow:0 1px 4px #000,0 0 6px #000}
 .slabel b{display:block;font-weight:600;font-size:clamp(12px,2.7cqw,21px);letter-spacing:.05em;text-transform:uppercase;color:var(--ivory)}
 .slabel small{font-size:clamp(11px,2.15cqw,16px);color:var(--d)}.slabel .mix{color:var(--gold-hi)}
-.slabel.s{top:calc(100% + 1cqw)}.slabel.n{bottom:calc(100% + 1cqw)}.slabel.e{left:calc(100% + 1.4cqw);text-align:left}.slabel.w{right:calc(100% + 1.4cqw);text-align:right}
+.slabel.s{top:calc(100% + 1cqw)}.slabel.n{bottom:calc(100% + 1cqw)}.web .combo .slabel.n{bottom:calc(100% + 2.2cqw)}.slabel.e{left:calc(100% + 1.4cqw);text-align:left}.slabel.w{right:calc(100% + 1.4cqw);text-align:right}
 .slabel.ne{bottom:calc(100% + .4cqw);left:20%;text-align:left}.slabel.nw{bottom:calc(100% + .4cqw);right:20%;text-align:right}
 #synthline{margin:14px 0 0;padding:9px;text-align:center;border:1px solid var(--line);background:rgba(5,9,8,.5);white-space:pre-wrap}#synthline b{font-weight:600}
 #synthinfo{align-self:stretch;min-width:0;padding:12px 16px;border:1px solid var(--gold);background:linear-gradient(200deg,rgba(201,164,92,.13),rgba(5,9,8,.6) 45%)}
@@ -329,6 +327,16 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 @media(max-width:1100px){.synthgrid{grid-template-columns:1fr}}@media(max-width:760px){#synthbody{grid-template-columns:1fr}#synth header::before,#synth header::after{display:none}#synth header{display:block}}
 .slabel.raised{bottom:52%}
 #synthinfo .abrow2,#synthinfo .abrow2 b,#synthinfo .stk{font-size:.95em}#synthinfo .stk b{font-size:1.1em}#synthinfo h5{font-size:.9em}#synthinfo .sthead b{font-size:1.45em}#synthinfo small{font-size:.88em}#synthinfo td.big{font-size:1.2em}
+/* the elemental side draws in only what the picked element makes, and hides the rest */
+.web .edge{opacity:1}.web .wire{stroke-width:5;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .18s ease-in,opacity .18s}
+.web .edge:not(.lit) .wire{opacity:0}.web .edge.lit .wire{stroke-dashoffset:0;transition:stroke-dashoffset .38s ease-out}
+.web .tip,.web .edge.lit .flow{opacity:0}.web .edge.lit .tip,.web .edge.lit .flow{animation:beamend .2s .34s ease-out forwards}
+.web .edge.lit .flow{animation:beamend .25s .5s forwards,flow 1.3s linear infinite}
+@keyframes beamend{to{opacity:1}}
+.web .snode.combo{transition:opacity .2s,scale .2s,visibility .2s}
+.web .snode.gone{visibility:hidden;opacity:0!important;scale:.3;pointer-events:none}
+.web .snode.combo:not(.gone){transition:opacity .22s .3s,scale .34s .3s cubic-bezier(.3,1.6,.5,1),visibility 0s .3s,box-shadow .2s}
+@media(prefers-reduced-motion:reduce){.web .edge.lit .tip,.web .edge.lit .flow{opacity:1}}
 /* the window keeps its size while the inspector changes, so nothing moves under the mouse */
 .synthgrid{min-height:min(76vh,43em)}.synthgrid>div{align-self:center}
 #synthinfo{height:0;min-height:100%;overflow:auto}
