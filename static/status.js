@@ -51,21 +51,34 @@ const neat=v=>v>=100?Math.round(v).toLocaleString():String(+v.toFixed(1));
 const secs=v=>+v.toFixed(2)+'s';
 const madeFrom=k=>PAIR[k]?.map(cap1).join(' + ');
 
-// the equipped weapons a status could come from: every weapon beside a frame, or just the one being looked at
+// what a status could come from: everything equipped beside a frame, a companion with its weapon, or just the weapon being looked at
+const ownRole=r=>{const b=build(r);return !!b&&(isPet(b.cat)||b.cat==='SentinelWeapons')}; // a companion or its weapon
 function statusRoles(){
-  const has=r=>build(r)&&ST_WEAPONS.includes(build(r).cat);
-  return (hover==='frame'?TABS.Warframe:[hover]).filter(has);
+  const has=r=>{const b=build(r);return !!b&&ST_WEAPONS.includes(b.cat)};
+  const beside=r=>r==='companion'?['cweapon']:isPet(build(r)?.cat)?['exalted3']:[r]; // a companion is shown by the weapon it carries
+  return (hover==='frame'?[...TABS.Warframe,...TABS.Companion]:beside(hover)).filter(has);
 }
-// Internal Bleeding and its like put a second status on top of the first
-function followUps(b,k,rate){
-  return b.slots.map(s=>[find(s.id),s.rank]).filter(([m])=>m).flatMap(([m,rank])=>{
-    const x=statsAt(m,rank).join('\n').match(/(\w+) Status Effects? have ([\d.]+)% chance to apply an? (\w+) Status/i);
-    return x&&x[3].toLowerCase()===k?[{from:m.name,on:x[1].toLowerCase(),pct:+x[2]*(/x2 when Fire Rate is below ([\d.]+)/.test(x.input)&&rate<2.5?2:1)}]:[]});
+const whose=roles=>roles.every(ownRole)?'your companion applies':roles.length<2?'this weapon applies':roles.some(ownRole)?'your weapons or companion apply':'your weapons apply';
+// each mod on a companion with the companion's name, to tell its help apart from a weapon's own mods
+const petMods=()=>new Map(petsOut().flatMap(({pet})=>slotMods(pet).map(x=>[x.m.name,pet.item])));
+// Statuses that do not come from a weapon's own damage. Internal Bleeding and its like put a second status on top of the first,
+// and some claw mods add stacks to every attack.
+function followUps(b,k,c){
+  const name=cap1(k), out=[], forced=[], later=[];
+  for(const s of b.slots){const m=find(s.id);if(!m)continue;const text=statsAt(m,s.rank).join('\n');let x;
+    if((x=text.match(/(?:apply|inflict) \+(\d+)\s+(\w+) Status Effects?/i)))forced.push({from:m.name,k:x[2].toLowerCase(),n:+x[1]});
+    if((x=text.match(/(\w+) Status Effects? have ([\d.]+)% chance to apply an? (\w+) Status/i)))
+      later.push({from:m.name,on:x[1].toLowerCase(),k:x[3].toLowerCase(),pct:+x[2]*(/x2 when Fire Rate is below ([\d.]+)/.test(text)&&c.rate<2.5?2:1)});
+    else if((x=text.match(/([\d.]+)% Chance to apply an? (\w+) Status Effect when inflicting an? (\w+) Status/i)))
+      later.push({from:m.name,on:x[3].toLowerCase(),k:x[2].toLowerCase(),pct:+x[1]});}
+  for(const f of forced)if(f.k===k)out.push({from:f.from,text:'+'+f.n+' '+name+' every attack'});
+  for(const f of later)if(f.k===k&&(c.dmg[f.on]>0||forced.some(x=>x.k===f.on)))out.push({from:f.from,text:f.pct+'% of '+cap1(f.on)+' statuses'});
+  return out;
 }
 // one weapon's numbers for one status; null when the weapon cannot apply it
 function statusOn(r,k){
   const b=build(r), c=results(b)?.calc;if(!c)return null;
-  const more=followUps(b,k,c.rate).filter(f=>c.dmg[f.on]>0);
+  const more=followUps(b,k,c);
   if(!(c.dmg[k]>0)&&!more.length)return null;
   const S=STATUS[k], name=cap1(k), pct=key=>(c.t[key]||0)/100;
   const dur=S.dur*Math.max(0,1+pct('Status Duration')), max=S.max&&S.max+(c.t[name+' Stacks']||0);
@@ -73,24 +86,34 @@ function statusOn(r,k){
   const out={r,b,c,more,dur,max,share:(c.dmg[k]||0)/c.hit,base:c.base};
   if(S.dot||S.blast){
     keys.unshift('Damage','Status Damage',name+' Status Damage');if(S.elem)keys.splice(1,0,S.elem);
-    out.mult=c.scale*(S.elem?1+pct(S.elem):1)*(1+pct('Status Damage')+pct(name+' Status Damage'));
+    out.mult=c.scale*c.again**2*(S.elem?1+pct(S.elem):1)*(1+pct('Status Damage')+pct(name+' Status Damage'));
     out.raw=c.base*(S.dot||.3);out.tick=out.raw*out.mult;out.ticks=S.dot?Math.floor(dur+1e-9):1;
   }
+  // a companion can raise its owner's weapons, and that includes their critical hits
+  const pet=petMods(), hurts=S.dot||S.blast;
   const same=new Map(); // two of the same shard are one line
-  for(const x of c.sources){if(!keys.includes(x.k))continue;const id=[x.from,x.k].join('|'), was=same.get(id);
-    if(was){was.v+=x.v;was.n++}else same.set(id,{...x,n:1})}
+  for(const x of c.sources){if(!keys.includes(x.k)&&!(hurts&&x.flat&&['Critical Damage','Faction Damage','Melee Damage After Mods'].includes(x.k)))continue;const id=[x.from,x.k].join('|'), was=same.get(id);
+    if(was){was.v+=x.v;was.n++}else same.set(id,{...x,n:1,pet:pet.get(x.from)})}
   out.boosts=[...same.values()];
   return out;
 }
-const BOOST={'Damage':'base damage','Status Damage':'status damage','Status Duration':'status duration','Status Chance':'status chance'};
+const BOOST={'Damage':'base damage','Status Damage':'status damage','Status Duration':'status duration','Status Chance':'status chance','Critical Damage':'critical damage'};
 const boostName=k=>BOOST[k]||(/ Stacks$/.test(k)?'max stacks':/ Status Damage$/.test(k)?k.toLowerCase():k+' damage');
+// after mods: added to the finished number rather than to the other mods
+const boostText=({k,v,flat})=>k==='Critical Damage'&&flat?'+'+v+'x critical multiplier':(v>0?'+':'')+(+v.toFixed(1))+(/ Stacks$/.test(k)?' ':'% ')+
+  (k==='Faction Damage'?'damage, counted twice':k==='Melee Damage After Mods'?'damage, after mods':boostName(k)+(flat?', after mods':''));
 // equipped things that mention this status but are not part of the numbers above
 function statusRelated(k,roles){
-  const name=cap1(k), out=[], seen=new Set(), says=new RegExp('\\b'+name+' (Status|Damage)|\\bStatus Damage','i');
-  for(const r of ['frame',...roles]){const b=build(r);if(!b)continue;
-    const used=r==='frame'?[]:[...results(b)?.calc?.sources.map(x=>x.from)||[],...statusOn(r,k)?.more.map(f=>f.from)||[]];
+  const name=cap1(k), out=[], seen=new Set(), applied=roles.some(r=>ownRole(r)&&statusOn(r,k)), says=new RegExp('\\b'+name+' (Status|Damage)|\\bStatus Damage','i');
+  const pets=hover==='frame'||roles.some(ownRole)?['companion',...TABS.Warframe].filter(r=>isPet(build(r)?.cat)):[];
+  const used=roles.flatMap(r=>[...results(build(r))?.calc?.sources.map(x=>x.from)||[],...statusOn(r,k)?.more.map(f=>f.from)||[]]);
+  for(const r of new Set(['frame',...roles,...pets])){const b=build(r);if(!b)continue;
+    const own=ownRole(r);
     for(const s of b.slots){const m=find(s.id);if(!m||used.includes(m.name)||seen.has(m.name))continue;
       const text=statsAt(m,s.rank).filter(t=>says.test(t)&&!/chance to resist|on Self|Resistance/i.test(t)).join(' ').replace(/\s+/g,' ').trim();
+      // a companion's own attacks and abilities often name an element without the word damage
+      if(!text&&own){const all=statsAt(m,s.rank).join(' ').replace(/\s+/g,' ').trim();
+        if(new RegExp('\\b'+name+'\\b').test(all)||(/\bStatus Effects\b[^.]*\bCompanion weapons|\bStatus Effect spreads/i.test(all)&&applied)){seen.add(m.name);out.push([m.name,all]);continue}}
       if(text){seen.add(m.name);out.push([m.name,text])}}}
   const word=k==='corrosive'?'Corrosion':name;
   const shards=frameShards().filter(x=>x&&new RegExp('\\b'+word+'\\b').test(SHARDS[x.c][2][x.o][0])&&!SHARDS[x.c][2][x.o][3]);
@@ -133,9 +156,9 @@ function statusCard(k,roles){
     base.append(row(S.blast?'Fuse':'Duration',secs(w.dur),w.dur>S.dur?'buff':w.dur<S.dur?'nerf':'','Base '+secs(S.dur)));
     const per=c.sc*w.share;
     if(w.share)base.append(row(per<=1&&c.sc<=1?'Chance per hit':'Average per hit',c.sc<=1?(per*100).toFixed(1)+'%':per.toFixed(2),'','Status chance '+(c.sc*100).toFixed(1)+'%, and '+name+' is '+(w.share*100).toFixed(0)+'% of the damage'));
-    for(const f of w.more)base.append(row(f.from,f.pct+'% of '+cap1(f.on)+' statuses'));
+    for(const f of w.more)base.append(row(f.from,f.text));
     out.push(base,el('h5','Mod & shard boosts'));
-    if(w.boosts.length){const list=el('div',null,'boosts');for(const x of w.boosts){const d=el('div',null,'abrow2');d.append(el('span',x.from+(x.n>1?' x'+x.n:'')),el('b',(x.v>0?'+':'')+(+x.v.toFixed(1))+(/ Stacks$/.test(x.k)?' ':'% ')+boostName(x.k),x.v>0?'buff':'nerf'));list.append(d)}out.push(list)}
+    if(w.boosts.length){const list=el('div',null,'boosts');for(const x of w.boosts){const d=el('div',null,'abrow2');d.append(el('span',x.from+(x.n>1?' x'+x.n:'')+(x.pet?' ('+x.pet+')':'')),el('b',boostText(x),x.v>0?'buff':'nerf'));list.append(d)}out.push(list)}
     else out.push(el('p','None active','dim'));
     if(S.dot){
       t.append(row('Total per stack',neat(w.tick)+' a second','big'),row('Over '+secs(w.dur),neat(w.tick*w.ticks)));
@@ -145,7 +168,7 @@ function statusCard(k,roles){
       t.append(row('Total per stack',neat(w.tick),'big'),row('Target, all '+w.max+' stacks',neat(w.tick*w.max)),row('Enemies within 5m, '+w.max+' stacks',neat(w.tick*10*w.max)));
       if(c.cm>1)t.append(row('From a critical hit',neat(w.tick*c.cm)+' a stack'));
     }else t.append(row('1 stack',S.at(1)),...(w.max>1?[row('Total at '+w.max+' stacks',S.at(w.max),'big')]:[]));
-    if(w.tick)for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient']){const v=c.t['Damage to '+f];if(v)t.append(row('Against '+f,neat(w.tick*(1+v/100)**2)+(S.dot?' a second':' a stack'),'','Faction bonuses count twice on status damage'))}
+    if(w.tick)for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient']){const v=c.t['Damage to '+f];if(v)t.append(row('Against '+f,neat(w.tick*((c.again+v/100)/c.again)**2)+(S.dot?' a second':' a stack'),'','Faction bonuses count twice on status damage'))}
     out.push(t);
     if(k==='puncture'&&w.max>5)out.push(el('p','The wiki does not say what the extra stack gives, so 5 stacks are shown.','dim'));
     return out;
@@ -159,10 +182,10 @@ function statusCard(k,roles){
       t.append(row(S.blast?'Fuse':'Duration',secs(S.dur)));
       if(S.at&&!S.dot){t.append(row('1 stack',S.at(1)));if(S.max>1)t.append(row(S.max+' stacks',S.at(S.max)))}
       out.push(t);
-      if(roles.length)out.push(el('p',(roles.length>1?'None of your equipped weapons apply':build(roles[0]).item+' does not apply')+' this right now.','bad'),el('p',statusHow(k,roles)));
+      if(roles.length)out.push(el('p',(roles.length>1?(roles.some(ownRole)?'Nothing you have equipped applies':'None of your equipped weapons apply'):build(roles[0]).item+' does not apply')+' this right now.','bad'),el('p',statusHow(k,roles)));
     }else{
       const not=roles.filter(r=>!on.some(w=>w.r===r));
-      if(not.length)out.push(el('p','Not applied by '+not.map(r=>build(r).item).join(' or ')+'.','dim'));
+      if(not.length)out.push(el('p','Not applied by '+not.map(r=>build(r).item).join(', ').replace(/, ([^,]*)$/,' or $1')+'.','dim'));
     }
     for(const n of S.notes||[])out.push(el('p',n));
     if(related.length){out.push(el('h5','Also equipped, not in the totals'));for(const [from,text] of related){const p=el('p');p.append(el('b',from+': ','inl'),text);out.push(p)}}
@@ -187,12 +210,13 @@ function statusPop(node,k){
   node.onmouseleave=node.onblur=hidePop;
 }
 function statusSection(){
-  const box=el('section',null,'status'), roles=statusRoles(), live=new Set(roles.flatMap(r=>Object.keys(results(build(r))?.calc?.dmg||{})));
-  const top=el('h3','Status effects');if(roles.length)top.append(el('small','underlined: '+(roles.length>1?'your weapons apply':'this weapon applies')+' it','dim'));box.append(top);
+  const box=el('section',null,'status'), roles=statusRoles(), gear=roles.map(r=>[build(r),results(build(r))?.calc]).filter(([,c])=>c),
+    live=new Set(Object.keys(STATUS).filter(k=>gear.some(([b,c])=>c.dmg[k]>0||followUps(b,k,c).length)));
+  const top=el('h3','Status effects');if(roles.length)top.append(el('small','underlined: '+whose(roles)+' it','dim'));box.append(top);
   for(const [title,list] of [['Basic',ST_BASIC],['Combined',ST_COMBINED]]){
     const g=el('div',null,'stgrid');
     for(const k of list){const b=btn('',()=>openSynth(k),'stbtn'+(live.has(k)?' live':''));b.style.setProperty('--k',TYPE[k][0]);
-      const i=glyph(k);i.removeAttribute('title');b.append(i,el('span',cap1(k)));b.setAttribute('aria-label',cap1(k)+' status'+(live.has(k)?', applied by your weapons':''));statusPop(b,k);g.append(b)}
+      const i=glyph(k);i.removeAttribute('title');b.append(i,el('span',cap1(k)));b.setAttribute('aria-label',cap1(k)+' status'+(live.has(k)?', applied by your gear':''));statusPop(b,k);g.append(b)}
     box.append(el('h4',title),g);
   }
   return box;
@@ -260,7 +284,7 @@ function paintInspector(){
     out.push(rec);if(r)out.push(el('small','Checked against '+build(r).item,'dim'));
   }
   out.push(...rest);
-  const st=el('p',null,'active '+(card.on.length?'good':'dim'));st.textContent=card.on.length?'Active on '+card.on.map(w=>w.b.item).join(', '):'Not active on your weapons';out.push(st);
+  const st=el('p',null,'active '+(card.on.length?'good':'dim'));st.textContent=card.on.length?'Active on '+card.on.map(w=>w.b.item).join(', '):'Not active on anything equipped';out.push(st);
   box.replaceChildren(...out);
 }
 function paintSynth(){
