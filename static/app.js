@@ -260,6 +260,7 @@ const CDN='https://cdn.warframestat.us/img/';
 function pic(x,cls){
   const urls=[x.wikiaThumbnail,x.imageName&&CDN+encodeURIComponent(x.imageName)].filter(Boolean);
   if(x.category!=='Mods'&&x.category!=='Arcanes')urls.reverse();
+  if(x.art)urls.unshift(x.art);
   const i=el('img',null,cls); if(!urls.length)return el('span');
   i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';
   i.onerror=()=>urls.length?i.src=urls.shift():i.remove();i.src=urls.shift();return i;
@@ -361,7 +362,7 @@ function renderArsenal(){
   $('cards').replaceChildren(...TABS[tab].map(r=>{
     const b=build(r), c=el('div',null,'card'+(r===hover?' on':''));
     c.tabIndex=0;
-    if(b)c.append(pic(D[b.cat].find(x=>x.name===b.item),'art'));
+    if(b)c.append(pic(evoLook(b),'art'));
     c.append(el('small',ROLES[r][0]),el('b',b?b.item:'Empty'),el('small',b?configName(L.items[r],L.items[r].active)+' · '+b.slots.filter(s=>s.id).length+' equipped':'Choose Swap'));
     const m=el('div',null,'menu');if(!isExaltedRole(r))m.append(btn('SWAP',()=>openSwap(r)));
     if(b){m.append(btn('UPGRADE',()=>openUpgrade(r)));c.ondblclick=()=>openUpgrade(r)}
@@ -375,7 +376,7 @@ function preview(){
   const b=build(hover), P=$('preview'), S=$('model'); P.replaceChildren(); S.replaceChildren(); if(!b)return;
   role=hover;B=b;
   const it=item(), e=L.items[role];
-  S.append(pic(it,'model'));
+  S.append(pic(evoLook(b),'model'));
   const about=el('p',it.description||'','dim');about.title=about.textContent;
   P.append(el('h2',b.item),about);
   if(role==='frame')P.append(el('span','Archon shards: '+frameShards().filter(Boolean).length+' / 5','chip'),shardRow());
