@@ -1,5 +1,6 @@
 //! Vitruvian core, a local Warframe companion. Never reads, launches or modifies the game.
 pub mod codex;
+mod news;
 mod update;
 pub mod world;
 
@@ -45,11 +46,12 @@ pub struct Store {
     updating: Mutex<()>,
     writing: Mutex<()>,
     live: Mutex<Option<(f64, bool, Value)>>,
+    noted: Mutex<(f64, Option<String>)>, // last patch notes request, and what went wrong
     pub(crate) names: Mutex<Option<(Vec<Option<SystemTime>>, Arc<HashMap<String, String>>)>>,
 }
 
 impl Store {
-    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), names: Mutex::new(None), live: Mutex::new(None) } }
+    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), names: Mutex::new(None), live: Mutex::new(None), noted: Mutex::new((0.0, None)) } }
     fn data(&self, n: &str) -> PathBuf { self.root.join("data").join(format!("{n}.json")) }
     pub fn has(&self, n: &str) -> bool { self.data(n).is_file() }
     pub fn modified(&self, n: &str) -> Option<SystemTime> { std::fs::metadata(self.data(n)).and_then(|m| m.modified()).ok() }
@@ -141,6 +143,50 @@ impl Store {
         };
         *cache = Some((epoch(), de, out.clone()));
         out
+    }
+
+    /// Patch notes from warframe.com. Asked for only while the News page is open: the list at most every five
+    /// minutes, a page when it is opened. Read pages are kept on disk, so they still open offline.
+    fn notes(&self, de: bool, force: bool, id: Option<&str>) -> Res<Value> {
+        let mut tried = self.noted.lock().unwrap_or_else(|e| e.into_inner());
+        let mut have = self.load("notes");
+        let fetch = |url: &str| self.get_within(url, 30).map(|b| String::from_utf8_lossy(&b).into_owned());
+        if let Some(id) = id.filter(|id| news::is_version(id)) {
+            let note = have["notes"].as_array_mut().into_iter().flatten().find(|n| n["id"] == id).ok_or("not found")?;
+            // notes are often extended after release, so a page is read again after six hours
+            if de && epoch() - note["read"].as_f64().unwrap_or(0.0) > 21600.0 {
+                match fetch(&format!("{}/{id}", news::INDEX)).and_then(|h| news::page(&h).ok_or_else(|| "unexpected reply".into())) {
+                    Ok((date, blocks)) => {
+                        if !date.is_null() { note["date"] = date; }
+                        note["blocks"] = Value::Array(blocks);
+                        note["read"] = json!(epoch());
+                        let note = note.clone();
+                        self.save("notes", &have)?;
+                        return Ok(note);
+                    }
+                    Err(e) if note["blocks"].is_null() => return Err(e),
+                    Err(_) => {} // the copy we have is still good to read
+                }
+            }
+            return if note["blocks"].is_null() { Err("not downloaded yet".into()) } else { Ok(note.clone()) };
+        }
+        if de && epoch() - have["fetched"].as_f64().unwrap_or(0.0).max(tried.0) > if force { 30.0 } else { 300.0 } {
+            let got = fetch(news::INDEX).and_then(|h| news::index(&h).ok_or_else(|| "unexpected reply".into()));
+            *tried = (epoch(), got.as_ref().err().map(|e| e.to_string()));
+            if let Ok(mut notes) = got {
+                for n in &mut notes { // keep what was read before, unless the title shows it has grown
+                    if let Some(old) = have["notes"].as_array().into_iter().flatten().find(|o| o["id"] == n["id"]) {
+                        if n["date"].is_null() { n["date"] = old["date"].clone(); }
+                        n["blocks"] = old["blocks"].clone();
+                        n["read"] = if old["title"] == n["title"] { old["read"].clone() } else { json!(0) };
+                    }
+                }
+                have = json!({"fetched": epoch(), "notes": notes});
+                self.save("notes", &have)?;
+            }
+        }
+        for n in have["notes"].as_array_mut().into_iter().flatten() { if let Some(o) = n.as_object_mut() { o.shift_remove("blocks"); o.shift_remove("read"); } }
+        Ok(json!({"fetched": have["fetched"], "notes": have["notes"], "error": tried.1}))
     }
 
     fn version(&self) -> Value {
@@ -251,6 +297,7 @@ impl Store {
             "/api/entry" => codex::entry(self, get("file").unwrap_or(""), get("name").unwrap_or("")),
             "/api/builds" => Ok(self.builds()),
             "/api/live" => Ok(self.live(get("de") != Some("0"))),
+            "/api/notes" => self.notes(get("de") != Some("0"), get("force") == Some("1"), get("id")),
             "/api/about" => Ok(json!({"app": env!("CARGO_PKG_VERSION"), "data": self.version()["version"], "checked": self.version()["checked"]})),
             _ => Err("not found".into()),
         };

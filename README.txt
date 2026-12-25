@@ -20,14 +20,16 @@ BRING YOUR OLD BUILDS OVER
 
 WHAT IT TOUCHES
   Only its own folder, plus downloads of community game data (checked each start),
-  live world info from Digital Extremes' public feed or api.warframestat.us, and
-  a check for app updates on GitHub.
+  live world info and news headlines from Digital Extremes' public feed or
+  api.warframestat.us, and a check for app updates on GitHub. Opening News also
+  loads patch notes from the official site, and pictures, both from warframe.com.
   It never reads, launches or changes Warframe.
 
 WHILE GAMING
   While the window can be seen, the ticker keeps scrolling and live info is
   refreshed every couple of minutes. Minimise it to stop that. You can also turn
-  the ticker off on the About page.
+  the ticker off on the About page. Hotfix pop-ups use the same refresh and can be
+  turned off on the News page.
 
 SOURCE CODE
   The source folder holds the Rust project. You do not need it to run the app.
