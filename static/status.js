@@ -29,7 +29,7 @@ const STATUS={
     notes:['The first stack gives +100%, each one after it +50%.']},
   magnetic:{max:10,dur:6,does:'Shields and Overguard take more damage, and shields stop recharging.',at:n=>'+'+(75+25*n)+'% damage to shields and Overguard',
     notes:['Breaking the shield or Overguard sets off an Electricity status: 3% of its maximum per stack, over 6s.']},
-  gas:{max:10,dur:6,dot:.5,elem:'Gas',does:'Leaves a 3m gas cloud that damages everything inside it every second.',at:n=>(2.7+.3*n).toFixed(1)+'m cloud',
+  gas:{max:10,dur:6,dot:.5,elem:'Gas',does:'Leaves a 3m gas cloud that damages everything inside it every second.',at:n=>+(3+(n-1)/3).toFixed(1)+'m cloud',
     notes:['Heat and Toxin mods do not raise the cloud\'s damage. Only a direct Gas bonus does.']},
   blast:{max:10,dur:1.5,blast:true,does:'Explodes after 1.5s. At 10 stacks, or if the enemy dies, every stack goes off at once in a 5m blast.',
     notes:['Heat and Cold mods do not raise the explosion.','The 5m blast hits the enemies around the target, not the target itself.']},
@@ -42,8 +42,8 @@ const STATUS={
   rend:{max:10,dur:8,does:'When the enemy dies, it can drop Health and Energy orbs.',at:n=>20*n+'% Health orb, '+5*n+'% Energy orb',
     notes:['200% means two Health orbs for certain.']}
 };
-const ST_BASIC=['impact','puncture','slash','cold','electricity','heat','toxin','void'];
-const ST_COMBINED=['corrosive','viral','radiation','magnetic','gas','blast'];
+const ST_BASIC=['impact','puncture','slash','cold','electricity','heat','toxin','void','tau'];
+const ST_COMBINED=['corrosive','viral','radiation','magnetic','gas','blast','bind','marrow','rend'];
 const ST_WEAPONS=['Primary','Secondary','Melee','Arch-Gun','Arch-Melee','SentinelWeapons'];
 const cap1=s=>s[0].toUpperCase()+s.slice(1);
 const aMod=k=>(/^[aeiou]/.test(k)?'an ':'a ')+cap1(k)+' mod';
@@ -202,14 +202,21 @@ function statusSection(){
 // node: [x, y, label side]; positions are in the drawing's own units
 // Impact, Puncture and Slash sit on a circle around Tau, a third of a turn apart
 const TAU_MAP={w:820,h:800,ring:[410,450,190],nodes:{tau:[410,450,'s'],impact:[410,260,'e raised'],puncture:[245,545,'s'],slash:[575,545,'s'],bind:[410,75,'e'],marrow:[90,635,'s'],rend:[730,635,'s']}};
-const ELEM_MAP={w:1000,h:870,nodes:{heat:[120,130,'n'],cold:[880,130,'n'],electricity:[120,735,'s'],toxin:[880,735,'s'],
-  blast:[500,130,'n'],radiation:[120,432,'e'],viral:[880,432,'w'],corrosive:[500,735,'s'],gas:[363,324,'ne'],magnetic:[637,324,'nw']}};
+// each combination sits halfway between its two elements. Gas and Magnetic share the middle, and are never shown together
+const ELEM_MAP={w:1000,h:870,web:true,nodes:{heat:[120,130,'n'],cold:[880,130,'n'],electricity:[120,735,'s'],toxin:[880,735,'s'],
+  blast:[500,130,'n'],radiation:[120,432,'e'],viral:[880,432,'w'],corrosive:[500,735,'s'],gas:[500,432,'n'],magnetic:[500,432,'n']}};
 const SHORT={impact:'Stagger, earlier Mercy',puncture:'Weaker enemies',slash:'Bleed, ignores armor',tau:'More status chance',
   bind:'Pulls enemies in on kill',marrow:'Redirects damage',rend:'Orbs on kill'};
-let synth=null; // {sel, hov, roles, page}
+let synth=null; // {sel, hov, base, roles, page}
+// Clicking the picked element again starts over; clicking the picked combination again goes back to its element.
+function pickNode(k){
+  if(k===synth.sel)k=PAIR[k]&&synth.base?synth.base:ELEM_MAP.nodes[k]?null:k;
+  synth.base=!k||PAIR[k]?PAIR[k]?.includes(synth.base)?synth.base:null:k;
+  synth.sel=k;synth.hov=null;synth.page=0;paintSynth();
+}
 const partners=k=>PAIR[k]?[k,...PAIR[k]]:[k,...Object.keys(PAIR).filter(c=>PAIR[c].includes(k)).flatMap(c=>[c,...PAIR[c]])];
 function synthMap(map){
-  const d=el('div',null,'smap'+(map.ring?' taumap':'')), N=map.nodes, NS='http://www.w3.org/2000/svg';
+  const d=el('div',null,'smap'+(map.ring?' taumap':'')+(map.web?' web':'')), N=map.nodes, NS='http://www.w3.org/2000/svg';
   d.style.aspectRatio=map.w+'/'+map.h;
   const svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','0 0 '+map.w+' '+map.h);svg.setAttribute('aria-hidden','true');
   const add=(tag,at)=>{const n=document.createElementNS(NS,tag);for(const a in at)n.setAttribute(a,at[a]);svg.append(n);return n};
@@ -221,11 +228,12 @@ function synthMap(map){
       const [dx,dy]=[to[0]-from[0],to[1]-from[1]], len=Math.hypot(dx,dy), [ux,uy]=[dx/len,dy/len];
       const a=[from[0]+ux*big,from[1]+uy*big], b=[to[0]-ux*gap,to[1]-uy*gap];
       const g=add('g',{class:'edge','data-a':e,'data-c':c});g.style.setProperty('--k',TYPE[e][0]);
-      for(const cls of ['wire','flow']){const l=add('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:cls});g.append(l)}
+      for(const cls of ['wire','flow']){const l=add('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:cls});if(cls==='wire')l.setAttribute('pathLength',1);g.append(l)}
       const h=add('path',{d:'M-14 -9 4 0-14 9z',transform:'translate('+b+') rotate('+Math.atan2(dy,dx)*180/Math.PI+')',class:'tip'});g.append(h);
     }}
   d.append(svg);
-  for(const k in N){const [x,y,side]=N[k], b=btn('',()=>{synth.sel=k;synth.page=0;paintSynth()},'snode'+(PAIR[k]?' combo':''));
+  if(map.web)d.onclick=()=>{if(ELEM_MAP.nodes[synth.sel])pickNode(null)}; // empty space starts over
+  for(const k in N){const [x,y,side]=N[k], b=btn('',()=>pickNode(k),'snode'+(PAIR[k]?' combo':''));
     b.dataset.k=k;b.style.cssText='left:'+x/map.w*100+'%;top:'+y/map.h*100+'%';b.style.setProperty('--k',TYPE[k][0]);
     const i=glyph(k), l=el('span',null,'slabel '+side);i.removeAttribute('title');
     l.append(el('b',cap1(k)));if(PAIR[k])l.append(el('small',madeFrom(k),'mix'));if(SHORT[k]&&N.tau)l.append(el('small',SHORT[k]));
@@ -236,7 +244,9 @@ function synthMap(map){
   return d;
 }
 function paintInspector(){
-  const k=synth.hov||synth.sel, box=$('synthinfo'), card=statusCard(k,synth.roles), page=Math.min(synth.page,card.tabs.length-1);
+  const k=synth.hov||synth.sel, box=$('synthinfo');
+  if(!k){box.replaceChildren(el('h3','Nothing selected'),el('p','Click an element to see what it makes, or hover any status to read about it.','dim'));return}
+  const card=statusCard(k,synth.roles), page=Math.min(synth.page,card.tabs.length-1);
   const out=[el('h3',synth.hov&&synth.hov!==synth.sel?'Looking at':'Selected')], tabs=el('div',null,'fistabs');
   if(card.tabs.length>1){card.tabs.forEach((t,i)=>tabs.append(btn(t,()=>{synth.page=i;paintInspector()},i===page?'on':'')));out.push(tabs)}
   const [head,...rest]=card.draw(page);out.push(head);
@@ -254,11 +264,12 @@ function paintInspector(){
   box.replaceChildren(...out);
 }
 function paintSynth(){
-  const k=synth.sel, on=new Set(partners(k)), body=$('synthbody');
+  const k=synth.sel, on=new Set(k?partners(k):[]), body=$('synthbody');
   for(const n of body.querySelectorAll('.snode')){const x=n.dataset.k, known=k!=='void';
-    n.classList.toggle('sel',x===k);n.classList.toggle('lit',known&&on.has(x));n.setAttribute('aria-pressed',x===k)}
+    n.classList.toggle('sel',x===k);n.classList.toggle('gone',!!PAIR[x]&&!!ELEM_MAP.nodes[x]&&!on.has(x));n.classList.toggle('lit',known&&on.has(x));n.setAttribute('aria-pressed',x===k)}
   for(const e of body.querySelectorAll('.edge')){const {a,c}=e.dataset;e.classList.toggle('lit',PAIR[k]?c===k:a===k||PAIR[c].includes(k))}
   for(const m of body.querySelectorAll('.smap'))m.classList.toggle('quiet',!m.querySelector('.snode.sel'));
+  if(!k){$('synthline').replaceChildren('Click an element to see what it makes');paintInspector();return}
   const made=Object.keys(PAIR).filter(c=>PAIR[c].includes(k)), other=c=>PAIR[c].find(x=>x!==k), line=$('synthline');
   line.replaceChildren();
   const say_=(...parts)=>line.append(...parts.map(p=>typeof p==='string'?p:(()=>{const b=el('b',cap1(p.k));b.style.color=TYPE[p.k][0];return b})()));
@@ -268,12 +279,12 @@ function paintSynth(){
   paintInspector();
 }
 function openSynth(k){
-  hidePop();synth={sel:k,hov:null,roles:statusRoles(),page:0};
+  hidePop();synth={sel:k,hov:null,base:PAIR[k]?null:k,roles:statusRoles(),page:0};
   const col=(title,note,map)=>{const s=el('section');s.append(el('h3',title),el('p',note,'dim'),synthMap(map));return s};
   $('synthsub').textContent='Active loadout: '+(build('frame')?.item||L.name);
   $('synthbody').replaceChildren(
     col('Tau & physical combinations','A physical mod plus a Sensate (Tau) mod',TAU_MAP),
-    col('Elemental synthesis','Click an element to light up what it makes. Click a combination to see its path.',ELEM_MAP));
+    col('Elemental synthesis','Click an element to bring out what it makes. Click a combination to see only its path.',ELEM_MAP));
   paintSynth();if(!$('synth').open)$('synth').showModal();
   $('synthbody').querySelector('.snode.sel')?.focus({preventScroll:true});synth.hov=null;paintInspector();
 }
