@@ -87,9 +87,11 @@ function drain(s){
 
 // Turn stat text into totals. Anything not understood is listed, never guessed.
 function totals(build){
-  const t={}, log=[], skipped=[], add=(k,v)=>t[k]=(t[k]||0)+v;
+  const t={}, log=[], skipped=[], sources=[], add=(k,v)=>t[k]=(t[k]||0)+v;
   const cond=$('cond').checked, combo=+$('combo').value||1, st=+$('statuses').value||0;
-  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient))$/;
+  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Status Damage|Status Duration|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient))$/;
+  // who gave what, so the status pop-ups can name each source
+  const credit=(from,before)=>{for(const k in t){const v=t[k]-(before[k]||0);if(v)sources.push({from,k,v})}};
   const line=(text,src)=>{
     for(let raw of text.split('\n')){
       let l=raw.trim(); if(!l||/Arcane Revive/.test(l))continue;
@@ -98,6 +100,7 @@ function totals(build){
       if((m=l.match(/^x([\d.]+) Damage to (\w+)$/))){add('Damage to '+m[2],(m[1]-1)*100);continue}
       if((m=l.match(/^([+-][\d.]+)% (Critical Chance|Status Chance) stacks with Combo Multiplier/))){add(m[2],m[1]*(combo-1));continue}
       if((m=l.match(/^([+-][\d.]+)% (?:Melee |Direct )?Damage per Status Type/i))){add('Damage',m[1]*st*(/On Kill/.test(text)?(+(text.match(/up to (\d+)x/)||[,1])[1]):1));continue}
+      if((m=l.match(/^Increase max stacks of (\w+) Status by \+(\d+)$/))){add(m[1]+' Stacks',+m[2]);continue}
       if(/:$/.test(l)){if(!cond){skipped.push(src+': '+text.replace(/\n/g,' '));return}continue}
       m=l.match(/^([+-][\d.]+)%? (.+?)(?: for [\d.]+s\b.*|\. Stacks up to (\d+)x\.?| \(x2 for Bows\)|\.)?$/);
       if(!m||!known.test(m[2])){skipped.push(src+': '+l);continue}
@@ -114,19 +117,19 @@ function totals(build){
       const before={...t}; line(text,m.name); notePhys(before);
       for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);
     }
-    abilitySource(build,m,s.rank,t,start,log,skipped,skipAt);}
-  for(const c of build.custom.split('\n')){const before={...t};line(c,'Manual');notePhys(before);
+    abilitySource(build,m,s.rank,t,start,log,skipped,skipAt);credit(m.name,start);}
+  for(const c of build.custom.split('\n')){const before={...t};line(c,'Manual');notePhys(before);credit('Manual bonus',before);
     if(build.cat==='Warframes')for(const k of AB_KEYS){const d=(t[k]||0)-(before[k]||0);if(d)log.push({k,v:d,from:'Manual bonus'})}
     for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);}
   abilityOther(build,t,log);
-  return {t,log,skipped,elements,phys};
+  return {t,log,skipped,elements,phys,sources};
 }
 const COMBO={'cold+heat':'blast','electricity+heat':'radiation','heat+toxin':'gas','cold+electricity':'magnetic','cold+toxin':'viral','electricity+toxin':'corrosive'};
 function attacks(it){return it.attacks?.length?it.attacks:[{name:'Normal',damage:it.damage||{},crit_chance:(it.criticalChance||0)*100,crit_mult:it.criticalMultiplier||1,status_chance:(it.procChance||0)*100,speed:it.fireRate||1}]}
 
 function results(build){
   const it=D[build.cat].find(x=>x.name===build.item); if(!it)return null;
-  const {t,log,skipped,elements,phys}=totals(build), flat=applyShards(build,t,elements,skipped,log), p=k=>(t[k]||0)/100, r=[];
+  const {t,log,skipped,elements,phys,sources}=totals(build), flat=applyShards(build,t,elements,skipped,log,sources), p=k=>(t[k]||0)/100, r=[];
   if(build.cat==='Warframes'&&L.focus==='Unairu'&&!build.bare)flat.Armor=(flat.Armor||0)+200;
   if(build.cat==='Warframes'||build.cat==='Sentinels'||build.cat==='Pets'){
     const wf=build.cat==='Warframes', up=(v,n)=>wf&&v?v+n:v||0, hp=up(it.health,100)*(1+p('Health')), sh=up(it.shield,100)*(1+p('Shield Capacity')), ar=(it.armor||0)*(1+p('Armor'));
@@ -173,10 +176,11 @@ function results(build){
     r.push(['Sustained DPS',Math.round(shot*mag/(mag/rate+rl)),1],['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
   r.push(['Average damage per '+(melee?'hit':'shot'),Math.round(shot)],['Critical chance',(cc*100).toFixed(1)+'%'],['Critical multiplier',cm.toFixed(2)+'x'],['Status chance',(sc*100).toFixed(1)+'%'],[melee?'Attack speed':'Fire rate',rate.toFixed(2)]);
   if(!melee)r.push(['Multishot',ms.toFixed(2)]);
+  for(const k of ['Status Damage','Status Duration'])if(t[k])r.push([k[0]+k.slice(1).toLowerCase(),signed(t[k])]);
   for(const [k,v] of Object.entries(dmg))r.push([k+' per hit',+v.toFixed(1)]);
   r.push(['Total per hit',+hit.toFixed(1)]);
   for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient'])if(t['Damage to '+f])r.push(['Burst DPS vs '+f,Math.round(shot*rate*(1+p('Damage to '+f)))]);
-  return {r,skipped};
+  return {r,skipped,calc:{t,sources,base,scale,dmg,hit,sc,cm,rate}};
 }
 
 
@@ -226,19 +230,19 @@ const pickable=c=>D[c].filter(x=>x.type!=='Zaw Component'&&!x.bound).sort((a,b)=
 function equip(r,cat,name){
   const c=fresh(cat,name); L.items[r]={active:0,names:[],configs:[c,structuredClone(c),structuredClone(c)]}; delete pins[r];
 }
-const TYPE={ // colour, glyph path
-  impact:['#8fb3c9','M5 5h9v5H5zM9 10l8 9'],puncture:['#c9c9a0','M4 20 19 5M19 5h-7M19 5v7M5 13l6 6'],slash:['#e0605a','M19 3C16 13 11 18 4 21C9 15 11 9 19 3'],
+const TYPE={ // colour, glyph path after the game's own symbol, 1 when it is filled in
+  impact:['#8fb3c9','M9.5 4.5 13 2.5 21.5 11 19.5 14.5 16 11 5.5 21.5 2.5 18.5 13 8z',1],puncture:['#c9c9a0','M5 2.5 19 21.5M5.6 16A8.6 4 -30 1 0 18.4 8A8.6 4 -30 1 0 5.6 16'],slash:['#e0605a','M4.5 2.5C3 12 10 20.5 21.5 21.5C13 18 8.5 12 8.5 4z',1],
   heat:['#ff8a3c','M12 3c1 5 7 7 6 12a6 6 0 0 1-12 0c0-3 2-4 3-7 2 2 3 3 3 5 1-3 1-6 0-10'],cold:['#7fd4ff','M12 2v20M3 7l18 10M21 7 3 17'],
-  electricity:['#b98cff','M14 2 5 14h6l-2 8 10-13h-6z'],toxin:['#6fd46f','M12 3c5 6 7 9 7 12a7 7 0 0 1-14 0c0-3 2-6 7-12M9 15h.1M15 15h.1'],
-  blast:['#d9534f','M12 2v6M12 16v6M2 12h6M16 12h6M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4'],radiation:['#e8d24a','M12 12 8 4h8zM12 12l9 1-4 7zM12 12l-5 8-4-7z'],
-  gas:['#4fc7a5','M7 17a4 4 0 1 1 1-8 5 5 0 0 1 9 1 3.5 3.5 0 1 1 0 7z'],magnetic:['#6f8cff','M6 3v9a6 6 0 0 0 12 0V3M6 7h4M14 7h4'],
-  viral:['#d46fc0','M12 8a4 4 0 1 0 .1 0M12 2v6M12 16v6M3 7l6 3M15 14l6 3M3 17l6-3M15 10l6-3'],corrosive:['#a8d043','M5 8h14l-3 6H8zM9 17v3M15 17v4M12 16v2'],
-  tau:['#ff6fa8','M2 12q10-12 20 0q-10 12-20 0M12 12h.1'],bind:['#c9a3ff','M12 12c0-3 4-3 4 0s-7 5-8 0 5-9 10-6 3 11-4 13'],
-  marrow:['#ff9db5','M12 3v18M6 7l6 5 6-5M6 17l6-5 6 5'],rend:['#ff5f7a','M4 20 10 4M10 20 16 4M16 20l5-13'],void:['#9a8cff','M12 3a9 9 0 1 0 .1 0M12 8a4 4 0 1 0 .1 0']};
+  electricity:['#b98cff','M14.5 2 5 13.5h5.5l-2.5 8.5L19 9.5h-6z',1],toxin:['#6fd46f','M12 2.5a8.5 7.8 0 0 1 8.5 7.8c0 3-1.5 4.7-3.3 5.7v4.5h-2.7v-2.5h-1.5v2.5h-2v-2.5H9.5v2.5H6.8V16c-1.8-1-3.3-2.7-3.3-5.7A8.5 7.8 0 0 1 12 2.5zM8.6 8.8a2.2 2.4 0 1 0 .1 0zM15.3 8.8a2.2 2.4 0 1 0 .1 0z',1],
+  blast:['#d9534f','M12 1L13.3 8.86L17.3 6.7L15.1 10.7L23 12L15.1 13.3L17.3 17.3L13.3 15.1L12 23L10.7 15.1L6.7 17.3L8.86 13.3L1 12L8.86 10.7L6.7 6.7L10.7 8.86z',1],radiation:['#e8d24a','M13.8 8.88L17.4 2.65A10.8 10.8 0 0 1 22.8 12L15.6 12A3.6 3.6 0 0 0 13.8 8.88zM13.8 15.1L17.4 21.4A10.8 10.8 0 0 1 6.6 21.4L10.2 15.1A3.6 3.6 0 0 0 13.8 15.1zM8.4 12L1.2 12A10.8 10.8 0 0 1 6.6 2.65L10.2 8.88A3.6 3.6 0 0 0 8.4 12zM12 10.2a1.8 1.8 0 1 0 .1 0z',1],
+  gas:['#4fc7a5','M5 9a7 6.5 0 0 1 14 0v4l-3.5 6h-7L5 13zM8.8 8.5a1.5 1.5 0 1 0 .1 0M15.1 8.5a1.5 1.5 0 1 0 .1 0M12 13.5a2 2 0 1 0 .1 0'],magnetic:['#6f8cff','M21 4.5H11a7.5 7.5 0 0 0 0 15h10V15H11a3 3 0 0 1 0-6h10zM17 4.5V9M17 15v4.5'],
+  viral:['#d46fc0','M6 13 13 6a3.5 3.5 0 0 1 5 5L11 18a3.5 3.5 0 0 1-5-5zM8.5 10.5 6.5 8.5M12 7 10 5M18.5 6 20.5 4M19 9.5l2.5.5M15.5 13.5l2 2M12.5 17l1.5 2.5M5.5 18.5l-2 2M5 14.5 2.5 14M11.5 12.5h.1'],corrosive:['#a8d043','M12 2C15 6 16.5 8 16.5 10.2a4.5 4.5 0 0 1-9 0C7.5 8 9 6 12 2zM2.5 9.5h3.5c0 9.5 12 9.5 12 0h3.5c0 16-19 16-19 0z',1],
+  tau:['#ff6fa8','M12 8.5l2.5 3.5-2.5 3.5-2.5-3.5zM8 6.5a7 7 0 0 0 0 11M16 6.5a7 7 0 0 1 0 11M12 2v2.5M12 19.5V22M1.5 12h1.5M21 12h1.5M4 4l1.5 1.5M20 4l-1.5 1.5M4 20l1.5-1.5M20 20l-1.5-1.5'],bind:['#c9a3ff','M12 10Q8.24 4.94 15.9 2.45M13.7 11Q16.2 5.22 22.2 10.6M13.7 13Q20 12.3 18.3 20.1M12 14Q15.8 19.1 8.14 21.5M10.3 13Q7.76 18.8 1.8 13.4M10.3 11Q4 11.7 5.66 3.88'],
+  marrow:['#ff9db5','M12 0.7L14 3.52L15.9 4.25L19.3 3.34L18.9 6.76L20 8.6L23.1 10L20.7 12.5L20.3 14.5L21.8 17.6L18.4 17.9L16.7 19.3L15.9 22.6L13.1 20.6L10.9 20.6L8.14 22.6L7.26 19.3L5.64 17.9L2.21 17.7L3.68 14.5L3.31 12.5L0.872 10L3.99 8.6L5.05 6.76L4.74 3.34L8.05 4.25L10 3.52zM12 5.4a6.6 6.6 0 1 0 .1 0zM12.5 7.6a4.4 4.4 0 1 1-4.9 5.6c1.8 1.1 4.2.5 4.7-1.3.4-1.6-.7-2.9-2.3-2.7.6-.9 1.5-1.5 2.5-1.6z',1],rend:['#ff5f7a','M12 2.5a9.5 9.5 0 1 0 .1 0M6.5 9c3-2.5 6 2 11-1.5M6 13.2c4-2.5 7 2 12-1.5M8.5 17c2.5-1.5 4.5 1 7.5-1'],void:['#9a8cff','M14 1.5C8.5 6 8.5 9 12.5 12.5C15.5 15.2 14.5 18 10.5 22.5C18 19.5 19 14.5 15 11C12.3 8.5 12.3 5.5 14 1.5zM9.5 7.5C5.5 11.5 6 16.5 9.5 19C8.8 16 9.2 14 11.2 12.2C9.8 10.8 9.3 9.5 9.5 7.5z',1]};
 const PAIR={blast:['heat','cold'],radiation:['heat','electricity'],gas:['heat','toxin'],magnetic:['cold','electricity'],viral:['cold','toxin'],corrosive:['electricity','toxin'],bind:['impact','tau'],marrow:['puncture','tau'],rend:['slash','tau']};
 function glyph(k){
-  const [c,d]=TYPE[k], s=el('span',null,'st');s.title=k;
-  s.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="'+c+'" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';return s;
+  const [c,d,solid]=TYPE[k], s=el('span',null,'st');s.title=k;
+  s.innerHTML='<svg viewBox="0 0 24 24" fill="'+(solid?c:'none')+'" stroke="'+c+'" stroke-width="'+(solid?.8:2)+'" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';return s;
 }
 function statLabel(k){
   const td=el('td'), type=k.endsWith(' per hit')&&k.slice(0,-8);
@@ -301,6 +305,7 @@ function preview(){
   P.append(el('h2',b.item),el('p',it.description||'','dim'));
   if(role==='frame')P.append(el('span','Archon shards: '+frameShards().filter(Boolean).length+' / 5','chip'),shardRow());
   P.append(statTable(b));
+  if(statusRoles().length)P.append(statusSection());
 }
 // favourites: kept with the app's other settings, by game id so a name change does not lose them
 let favs=new Set();try{const v=JSON.parse(localStorage.getItem('favourites'));if(Array.isArray(v))favs=new Set(v)}catch{}
@@ -635,7 +640,7 @@ const SHARDS={
   Azure:['#4a9be8','ArchonShardBoreal',[['Health',150,225,'f-Health'],['Shield Capacity',150,225,'f-Shields'],['Max Energy',50,75,'f-Energy'],['Armor',150,225,'f-Armor'],['Health regen per second',5,7.5]]],
   Topaz:['#ef8a2f','ArchonShardOrange',[['Health per Blast kill',1,2],['Shield regen per Blast kill',5,7.5],['Secondary Crit Chance % per Heat kill (cap 50/75)',1,1.5,'sec-heat'],['Ability Damage % vs Radiation',10,15]]],
   Violet:['#a46bea','ArchonShardViolet',[['Ability Damage % vs Electricity',10,15],['Primary Electricity Damage %',30,45,'prim-elec'],['Melee Critical Damage % (x2 over 500 energy)',25,37.5,'violet-cd'],['Energy/Health pickup conversion %',20,30]]],
-  Emerald:['#3fc47a','ArchonShardGreen',[['Toxin status damage %',30,45],['Health per Toxin hit',2,3],['Ability Damage % vs Corrosion',10,15],['Max Corrosion stacks',2,3]]]};
+  Emerald:['#3fc47a','ArchonShardGreen',[['Toxin status damage %',30,45,'tox-sd'],['Health per Toxin hit',2,3],['Ability Damage % vs Corrosion',10,15],['Max Corrosion stacks',2,3,'cor-max']]]};
 const TAUIMG={ArchonShardAmar:'ArchonShardAmarMythicGlow',ArchonShardNira:'ArchonShardNiraMythicGlow',ArchonShardBoreal:'ArchonShardBorealMythicGlow',ArchonShardOrange:'ArchonShardOrangeMythicGlow',ArchonShardViolet:'ArchonShardVioletMythicGlow',ArchonShardGreen:'ArchonShardMythicGreenGlow'};
 const frameShards=()=>(L.items.frame?.shards||[]).map(x=>x&&SHARDS[x.c]?.[2][x.o]?x:null);
 const shardVal=x=>SHARDS[x.c][2][x.o][x.tau?2:1];
@@ -677,11 +682,13 @@ function pickShard(n){
   colors();
 }
 // add the equipped frame's shards to a build's numbers
-function applyShards(build,t,elements,skipped,log){
-  const flat={}, cond=$('cond').checked, add=(k,v)=>t[k]=(t[k]||0)+v, all=frameShards().filter(Boolean);
+function applyShards(build,t,elements,skipped,log,sources){
+  let from;const flat={}, cond=$('cond').checked, add=(k,v)=>{t[k]=(t[k]||0)+v;sources?.push({from,k,v})}, all=frameShards().filter(Boolean);
   const wf=build.cat==='Warframes', weapon=['Primary','Secondary','Melee'].includes(build.cat);
   if(build.bare||(!wf&&!weapon))return flat;
-  for(const x of all){const [label,,,key]=SHARDS[x.c][2][x.o], v=shardVal(x);
+  for(const x of all){const [label,,,key]=SHARDS[x.c][2][x.o], v=shardVal(x);from=shardKind(x);
+    if(weapon&&key==='tox-sd')add('Toxin Status Damage',v);
+    if(weapon&&key==='cor-max')add('Corrosive Stacks',v);
     if(wf){
       if(key?.startsWith('Ability')){add(key,v);log?.push({k:key,v,from:label.replace(' %','')+' · '+shardKind(x)})}
       else if(key?.startsWith('f-'))flat[key.slice(2)]=(flat[key.slice(2)]||0)+v;
