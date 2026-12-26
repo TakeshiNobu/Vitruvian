@@ -23,8 +23,12 @@ Taken from Module:Warframes/data, Module:Stances/data and Module:Weapons/data, c
 static/companions.js (beast claws, hound and MOA parts, companion mod rules)
 Taken from Module:Weapons/data, Module:Companions/data and the pages of the companions, their parts and their mods, checked 2026-12-25; reworded.
 
-src/enemies.json (enemy factions, art names, and whole entries for enemies the community database lacks)
-Taken from Module:Enemies/data and its faction pages, checked 2026-12-25; descriptions kept.
+src/enemies.json (enemy factions, art names, stats, and whole entries and drops for enemies the community database lacks)
+Taken from Module:Enemies/data and its faction pages and Module:DropTables/data, checked 2026-12-26; descriptions kept.
+
+static/enemy.js (how enemy stats grow with level, what Eximus, The Steel Path and other modes change, faction weaknesses)
+Taken from Module:Enemies/infobox, Module:DamageTypes/data, the wiki's enemy level slider and the pages Enemy Level Scaling and
+Eximus, checked 2026-12-26.
 
 static/foes.js (enemy health, shields, armor, level scaling, faction weaknesses and how status effects act on them)
 Taken from Module:Enemies/data and the pages Armor, Enemy Level Scaling, Damage, Damage/Calculation, Damage/Overview Table,
