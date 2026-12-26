@@ -52,15 +52,17 @@ const mathOn=()=>{try{return localStorage.getItem('math')!=='off'}catch{return t
 function weaponTable(b,now,base,old){
   const c=now.calc, m=c.math, melee=isMelee(b), it=itemOf(b), r=new Map(now.r), used=new Set(), t=el('table',null,'gtable'), many=m.pellets>1;
   const head=text=>{const tr=el('tr'),th=el('th',text);th.colSpan=2;tr.append(th);t.append(tr)};
+  // the pop-up that explains a row, and on the mod screen the click on a damage type
+  const helped=(tr,key,text)=>{const k=key.endsWith(' per hit')&&key.slice(0,-8), name=TYPE[k]?cap1(k):tr.cells[0].firstChild.textContent;if(TYPE[k]&&!$('upgrade').hidden&&!b.bare)typeRow(tr,k);return explain(tr,name,key,text)};
   const rowOf=(r,base)=>(label,key,text,exact)=>{if(!r.has(key))return;used.add(key);
     const tr=el('tr'), td=el('td',text), c_=base&&effect(key,r.get(key),base.get(key));if(c_)td.classList.add(c_);if(exact)td.title=exact;
-    tr.append(typeof label==='string'?el('td',label):label,td);t.append(tr)};
+    tr.append(typeof label==='string'?el('td',label):label,td);t.append(helped(tr,key))};
   const row=rowOf(r,base), bow=bowShots(b), hound=cwIs(b,CWHOUND)&&melee;
   const shots=bow.map(i=>{const x={...b,attack:i};return i===(b.attack||0)?{name:it.attacks[i].name,now,base}:{name:it.attacks[i].name,now:results(x),base:base&&new Map(results(bare(x)).r)}});
   head('Primary'); // the primary fire: the game says so on every weapon
   // a bow shows how long a full charge takes, not its fire rate, which is listed further down. A hound's weapon shows a magazine of 1 and no speed
   const drawn=it.type==='Bow'&&(shots.find(x=>x.name.startsWith('Charged'))?.now.calc.math||m);
-  if(drawn?.charge){const tr=el('tr'), td=el('td',upTo(drawn.charge,2)+'s'), was=drawn.attack.charge_time;if(base&&Math.abs(drawn.charge-was)>1e-6)td.className=drawn.charge<was?'buff':'nerf';td.title=upTo(drawn.charge,3)+'s';tr.append(el('td','Charge Time'),td);t.append(tr)}
+  if(drawn?.charge){const tr=el('tr'), td=el('td',upTo(drawn.charge,2)+'s'), was=drawn.attack.charge_time;if(base&&Math.abs(drawn.charge-was)>1e-6)td.className=drawn.charge<was?'buff':'nerf';td.title=upTo(drawn.charge,3)+'s';tr.append(el('td','Charge Time'),td);t.append(helped(tr,'Charge Time'))}
   else{if(!hound)row('Attack Speed','Attack speed',upTo(c.rate.toPrecision(3),3),c.rate+' a second');row('Fire Rate','Fire rate',upTo(c.rate,3),c.rate+' a second')}
   if(m.ms!==1)row('Multishot','Multishot',upTo(m.ms,1),m.ms+' projectiles a shot');else used.add('Multishot'); // the game leaves it out at 1
   if(it.noMag){row('Magazine','Magazine','\u221e','It never runs out of arrows');row('Reload','Reload','0.0s','The game shows 0.0s. Getting the next arrow ready takes '+upTo(m.rl,3)+'s by the wiki, and that is what DPS counts')}
@@ -72,9 +74,9 @@ function weaponTable(b,now,base,old){
     row('Slam Attack','Slam attack',upTo(swing.slam,1),upTo(swing.slam,3)+', at the center of the slam');
     row('Slide Attack','Slide attack',upTo(swing.slide,1),upTo(swing.slide,3)+' a hit');
     row('Combo Duration','Combo duration',r.get('Combo duration'));
-    row('Follow Through','Follow through',r.get('Follow through'),'Damage left for each further enemy in the same swing');
+    row('Follow Through','Follow through',r.get('Follow through'));
   }
-  const fact=(k,v,tip)=>{const tr=el('tr'), td=el('td',v);if(tip)td.title=tip;tr.append(el('td',k),td);t.append(tr)}, lead=shots.length?it.attacks[bow[0]]:m.attack, dev=lead.dev===undefined?NaN:deviation(b,lead.dev), word=dev>=0&&accuracyWord(dev), beam=m.attack.beam&&beamRange(b,m.attack.beam);
+  const fact=(k,v,tip)=>{const tr=el('tr'), td=el('td',v);if(tip)td.title=tip;tr.append(el('td',k),td);t.append(helped(tr,k,k==='Trigger'&&TRIGGERS[it.trigger]))}, lead=shots.length?it.attacks[bow[0]]:m.attack, dev=lead.dev===undefined?NaN:deviation(b,lead.dev), word=dev>=0&&accuracyWord(dev), beam=m.attack.beam&&beamRange(b,m.attack.beam);
   if(word)fact('Accuracy',word,upTo(dev,2)+' degrees of deviation while aiming');
   if(hound)fact('Magazine','1');
   if(it.trigger&&(shots.length||!(b.attack>0)))fact('Trigger',it.trigger.toUpperCase());
@@ -98,11 +100,11 @@ function weaponTable(b,now,base,old){
   const sideBySide=()=>{
     const plainType=k=>{const td=el('td');if(TYPE[k])td.append(glyph(k));td.append(el('span',cap1(k),'tname'));return td};
     used.add('Fire rate'); // Show the math has it
-    const line=(label,cells,tag='td')=>{const tr=el('tr');tr.append(typeof label==='string'?el(tag,label):label,...cells.map(x=>el(tag,x)));wide.append(tr)}, wide=el('table',null,'gtable shots'), all=shots.map(x=>x.now.calc);
-    line('Damage',shots.map(x=>x.name.split(' ')[0]),'th');
-    line('Critical Chance',all.map(c=>pctOf(c.cc)));line('Critical Damage',all.map(c=>upTo(c.cm,1)+'x'));line('Status',all.map(c=>pctOf(c.sc)));
-    for(const k of byGame(Object.assign({},...all.map(c=>c.dmg))))line(plainType(k),all.map(c=>c.dmg[k]?upTo(c.dmg[k],1):'\u2013'));
-    line('Total',all.map(c=>upTo(c.hit*c.math.ms,1)));
+    const line=(label,cells,key)=>{const tr=el('tr'), tag=key?'td':'th';tr.append(typeof label==='string'?el(tag,label):label,...cells.map(x=>el(tag,x)));wide.append(key?helped(tr,key):tr)}, wide=el('table',null,'gtable shots'), all=shots.map(x=>x.now.calc);
+    line('Damage',shots.map(x=>x.name.split(' ')[0]));
+    line('Critical Chance',all.map(c=>pctOf(c.cc)),'Critical chance');line('Critical Damage',all.map(c=>upTo(c.cm,1)+'x'),'Critical multiplier');line('Status',all.map(c=>pctOf(c.sc)),'Status chance');
+    for(const k of byGame(Object.assign({},...all.map(c=>c.dmg))))line(plainType(k),all.map(c=>c.dmg[k]?upTo(c.dmg[k],1):'\u2013'),k+' per hit');
+    line('Total',all.map(c=>upTo(c.hit*c.math.ms,1)),'Total x multishot');
     for(const k of r.keys())if(/^(Critical chance|Critical multiplier|Status chance|Total per hit|Total x multishot)$| per hit$/.test(k))used.add(k);
     return wide};
   const wide=shots.length&&$('upgrade').hidden&&sideBySide();
@@ -118,14 +120,14 @@ function weaponTable(b,now,base,old){
   const strip=el('div',null,'dps'), cell=(name,key,v,tag)=>{if(!r.has(key))return;used.add(key);const d=el('div'), was=old&&old.r.find(x=>x[0]===key)?.[1];
     d.append(el('small',name),el('b',upTo(v,v<1000&&!/DPS/.test(key)?1:0)),el('small',tag,'tag'));d.title=upTo(v,3);
     if(was&&r.get(key)!==was){const p=(r.get(key)/was-1)*100;d.append(el('small',(p>=0?'+':'')+p.toFixed(1)+'% vs pinned',p<0?'bad':'good'))}
-    strip.append(d)};
+    strip.append(explain(d,name,key))};
   cell(melee?'Average hit':shots.length?'Avg '+BOWSHOT.exec(it.attacks[b.attack||0].name)[1].toLowerCase()+' shot':'Average shot','Average damage per '+(melee?'hit':'shot'),m.shot,m.ms>1?'x '+upTo(m.ms,2)+', with crits':'with crits');
   cell(melee?'DPS':'Burst DPS',melee?'Average DPS (hits only)':'Burst DPS',m.burst,melee?'hits only':m.charge?'charging included':'trigger held');
   cell('Sustained DPS','Sustained DPS',m.sustained,'reloads included');
   if(m.form&&r.has('Damage per full charge')){used.add('Rounds per full charge');cell('Full charge','Damage per full charge',m.shot*m.attack.charge,m.attack.charge+' rounds')}
   const more=el('table'), out=el('div',null,'gunstats'+(melee?' swing':''));
   if($('upgrade').hidden)used.add('Combo multiplier'); // the Arsenal screen has no box to change it
-  for(const [k,v] of now.r)if(!used.has(k)){const tr=el('tr');tr.append(statLabel(k),el('td',typeof v==='number'?upTo(v,1):v));more.append(tr)}
+  for(const [k,v] of now.r)if(!used.has(k)){const tr=el('tr');tr.append(statLabel(k),el('td',typeof v==='number'?upTo(v,1):v));more.append(helped(tr,k))}
   out.append(t);if(wide)out.append(wide);
   if($('cond').checked&&!b.bare)out.append(el('p','Conditional bonuses are on, so this reads higher than the game\'s Arsenal.','dim gnote'));
   out.append(strip);if(more.rows.length)out.append(more);
@@ -230,7 +232,6 @@ function openMath(b){
   $('math').showModal();$('math').scrollTop=0;
 }
 $('mathx').onclick=()=>$('math').close();
-$('math').onclick=e=>{if(e.target===$('math'))$('math').close()};
 $('math').onclose=()=>$('mathbody').replaceChildren();
 $('mathon').checked=mathOn();
 $('mathon').onchange=e=>{try{localStorage.setItem('math',e.target.checked?'on':'off')}catch{}if(!D)return;if(!$('arsenal').hidden)preview();else if(!$('upgrade').hidden)renderStats()};
