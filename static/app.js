@@ -107,6 +107,21 @@ const same=(a,b)=>!!a&&!!b&&oneOf(a)===oneOf(b);
 const find=id=>id&&(id.startsWith('riven:')?RIVENS.find(m=>m.uniqueName===id):MODS.find(m=>m.uniqueName===id)||ARC.find(m=>m.uniqueName===id)||D.Mods.find(m=>m.uniqueName===id)||D.Arcanes.find(m=>m.uniqueName===id));
 const statsAt=(m,r)=>(m.levelStats?.[r]?.stats||[]).map(clean);
 
+// A card rounds its numbers, but the game counts with the full ones: Archon Vitality at rank 8 says 82% and gives 81.82%.
+// A bonus grows by the same step each rank, so where every rank of the card agrees with that, the full number is used.
+const SIGNED=/[+-]\d+(?:\.\d+)?/g;
+function fullStats(m,r){
+  const now=statsAt(m,r), top=(m.levelStats?.length||0)-1;
+  if(r>=top||r<0)return now;
+  const all=m.levelStats.map((_,i)=>statsAt(m,i));
+  return now.map((text,i)=>{
+    const rows=all.map(x=>(x[i]||'').match(SIGNED)||[]), n=rows[top].length;if(rows.some(x=>x.length!==n))return text;
+    let k=-1;return text.replace(SIGNED,was=>{k++;const max=+rows[top][k];
+      if(+rows[0][k]===max)return was; // it does not grow
+      const fits=rows.every((x,j)=>Math.abs(max*(j+1)/(top+1)-x[k])<=.5*10**-(x[k].split('.')[1]||'').length+1e-6);
+      return fits?(was[0]==='+'?'+':'')+ +(max*(r+1)/(top+1)).toFixed(4):was})});
+}
+
 function drain(s){
   const m=find(s.id); if(!m||s.kind==='Arcane')return 0;
   const d=Math.abs(m.baseDrain||0)+s.rank, match=s.pol&&(s.pol===m.polarity||(s.pol==='universal'&&m.polarity!=='umbra'));
@@ -188,10 +203,11 @@ function totals(build){
     if(s.kind==='Stance'&&!posture){if(!build.bare)skipped.push(m.name+': adds capacity. The damage of its own combo moves is not counted');continue}
     const start={...t}, skipAt=skipped.length;
     // a Posture says how the companion behaves, then the bonus in its last sentence
-    for(const text of posture?[statsAt(m,s.rank).join(' ').split('. ').pop().replace(/ (Impact|Puncture|Slash) Damage$/,' $1')]:onceEach(statsAt(m,s.rank))){
+    for(const text of posture?[statsAt(m,s.rank).join(' ').split('. ').pop().replace(/ (Impact|Puncture|Slash) Damage$/,' $1')]:onceEach(fullStats(m,s.rank))){
       const before={...t}; line(text,m.name); notePhys(before);
       for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);
     }
+    for(let i=skipAt;i<skipped.length;i++)skipped[i]=skipped[i].replace(/\d+\.\d{3,}/g,v=>+(+v).toFixed(1)); // to read, the card's precision is enough
     abilitySource(build,m,s.rank,t,start,log,skipped,skipAt);credit(m.name,start);}
   for(const c of build.custom.split('\n')){const before={...t};line(c,'Manual');notePhys(before);credit('Manual bonus',before);
     if(build.cat==='Warframes')for(const k of AB_KEYS){const d=(t[k]||0)-(before[k]||0);if(d)log.push({k,v:d,from:'Manual bonus'})}
@@ -257,6 +273,8 @@ function alwaysOn(build,t,skipped,sources){
 const SLIDE={'Blind Justice':1,'Four Riders':2};
 // Nira's set: +150% slam damage for each different mod of the set
 const slamSet=b=>b.bare?0:setCount('Nira',b,build('frame'))*1.5;
+// the game shows 541.5 energy as 541
+const panelInt=v=>Math.ceil(v-.5-1e-6);
 // Shields take half damage on a Warframe or Necramech, so each point is worth two
 const effectiveHealth=(hp,ar,sh)=>Math.round(hp*(1+ar/300)+sh*2);
 function results(build){
@@ -270,7 +288,7 @@ function results(build){
     const on=alwaysOn(build,t,skipped,sources), own=maxed(it), stat=(v,pct,extra)=>v*Math.max(0,1+p(pct))+(extra||0);
     const hp=stat(own.hp,'Health',flat.Health), sh=stat(own.sh,'Shield Capacity',own.sh&&flat.Shields)*on.shields, ar=stat(own.ar,'Armor',flat.Armor);
     const en=stat(own.en,'Energy Max',flat.Energy)+(on.perArmor?Math.min(on.cap,Math.floor(ar*on.perArmor)):0);
-    r.push(['Effective health',effectiveHealth(hp,ar,sh),1],['Health',Math.round(hp)],['Shields',Math.round(sh)],['Armor',Math.round(ar)],['Energy',Math.round(en)]);
+    r.push(['Effective health',effectiveHealth(hp,ar,sh),1],['Health',panelInt(hp)],['Shields',panelInt(sh)],['Armor',panelInt(ar)],['Energy',panelInt(en)]);
     if(it.sprintSpeed)r.push(['Sprint speed',+(it.sprintSpeed*(1+p('Sprint Speed'))).toFixed(2)]);
     abilityBellicose(build,t,log,r[1][1]);
     r.unshift(...AB_KEYS.map(k=>[k,Math.round(Math.min(k===AB_E?175:1e9,100+(t[k]||0)))+'%']));
