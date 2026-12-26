@@ -133,6 +133,8 @@ function linked(name,work){
 }
 const rowOf=(res,k)=>+(res?.r?.find(x=>x[0]===k)?.[1]||0);
 const frameHas=k=>linked('frame '+k,()=>build('frame')?rowOf(results({...build('frame'),alone:true}),k):0);
+// the frame's Ability Strength as its own weapon gets it, in percent; 0 for a weapon that takes none
+const frameStrength=b=>exItem(b.cat,b.item)&&b.cat!=='SentinelWeapons'&&!NO_STRENGTH.includes(plain(b.item))?linked('strength',()=>build('frame')?results({...build('frame'),alone:true})?.strength??100:100):0;
 // Hunter Synergy goes by the normal form even while an Incarnon Form is out; Mecha Overdrive follows the form
 const primaryCalc=key=>linked('primary '+key,()=>{const b=build('primary');if(!b)return null;
   return results({...b,alone:true,attack:key==='cc'&&attackOf(b,itemOf(b)).form?0:b.attack})?.calc});

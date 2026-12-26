@@ -19,6 +19,9 @@ const EXALTED={'Neutralizer':['Primary','Sniper'],'Artemis Bow':['Primary','Bow'
   'Noctua':['Secondary'],'Balefire Charger':['Secondary'],'Glory':['Secondary'],'Regulators':['Secondary'],'Dex Pixia':['Secondary'],'Corecracker':['Secondary'],
   'Desert Wind':['Melee'],'Exalted Blade':['Melee'],'Shadow Claws':['Melee'],'Diwata':['Melee'],'Valkyr Talons':['Melee'],'Iron Staff':['Melee'],'Garuda Talons':['Melee'],
   'Shadow Clones':['Melee'],'Landslide Fists':['Melee'],'Shattered Lash':['Melee'],'Whipclaw':['Melee'],'Ironbride':['Melee'],'Arquebex':['Arch-Gun']};
+// How a frame's Ability Strength reaches its weapon. Most multiply the weapon's own damage by it. These three add it to the base damage mods instead: strength x the first number, plus the second.
+const STRENGTH_ADDS={Regulators:[1.5,0],Neutralizer:[1.25,-100],Corecracker:[1.25,-100]};
+const NO_STRENGTH=['Garuda Talons','Ironbride','Arquebex']; // hers do not scale, and a Necramech's go by its own mods
 const PSEUDO=['Shadow Clones','Landslide Fists','Shattered Lash','Whipclaw'];
 const plain=n=>n.replace(/ (Prime|Umbra)\b/,'');
 const exItem=(cat,name)=>D?.[cat]?.find(x=>x.name===name&&x.bound);
@@ -215,14 +218,17 @@ function results(build){
     if(it.sprintSpeed)r.push(['Sprint speed',+(it.sprintSpeed*(1+p('Sprint Speed'))).toFixed(2)]);
     abilityBellicose(build,t,log,r[1][1]);
     r.unshift(...AB_KEYS.map(k=>[k,Math.round(Math.min(k===AB_E?175:1e9,100+(t[k]||0)))+'%']));
-    return {r,skipped,abilityLog:log,feeds:link.feeds};
+    return {r,skipped,abilityLog:log,feeds:link.feeds,strength:Math.max(0,100+(t[AB_S]||0))};
   }
+  const power=frameStrength(build), adds=power&&STRENGTH_ADDS[plain(it.name)];
+  if(adds){const v=power*adds[0]+adds[1];t.Damage=(t.Damage||0)+v;sources.push({from:'Ability Strength '+upTo(power,2)+'%',k:'Damage',v})}
   const a=exactly(attackOf(build,it),it), evo=evoBase(build), pellets=a.ms||it.multishot||1; // evolution perks that change base stats
   const raw=petRaw(evoDamage(evo,Object.entries(a.damage||{}).filter(([k,v])=>v>0&&k!=='total')),link.physical);
+  if(power&&!adds)for(const x of raw)x[1]*=power/100;
   const val=adversary(build.item)&&VALENCE.includes(build.valence?.type)?build.valence:null;
   if(val)raw.push([val.type,raw.reduce((s,[,v])=>s+ +v,0)*val.pct/100]); // the bonus counts as base damage
   const base=raw.reduce((s,[,v])=>s+ +v,0);
-  const scale=(1+p('Damage')+evo.half*(base-evo.dmg)/(base||1))*evo.times*link.times, dmg={}, add=(k,v)=>dmg[k]=(dmg[k]||0)+v;
+  const scale=Math.max(0,1+p('Damage')+evo.half*(base-evo.dmg)/(base||1))*evo.times*link.times, dmg={}, add=(k,v)=>dmg[k]=(dmg[k]||0)+v;
   const order=[];const push=(e,v)=>{e=link.element||e;const f=order.find(x=>x[0]===e);f?f[1]+=v:order.push([e,v])};
   for(const [e,v] of elements)push(e,base*v/100);
   for(const [k,v] of raw){const key=k==='fire'?'heat':k;
@@ -249,7 +255,7 @@ function results(build){
   const extra=evo.extra+(base?evo.extraFlat/(base*scale*link.again):0), shot=hit*(ms+Math.max(0,ms-pellets)*extra)*(1+cc*(cm-1)+Math.max(0,1-cc)*evo.attrition), melee=isMelee(build);
   // a charged attack waits for its charge before every shot, and fire rate shortens that too
   const charge=(a.charge_time||0)/Math.max(.05,(1+p('Fire Rate'))*evo.speed), pace=charge?1/(charge+1/rate):rate;
-  const math={shot,burst:shot*pace,pace,charge,ms,pellets,raw,order,base,own:{cc:crit.cc0,cm:crit.cm0,sc:crit.sc0,rate:(a.speed||it.fireRate||1)*evo.speed,ms:pellets+evo.ms},attack:a,form:!!a.form,extra,attrition:evo.attrition}; // never rounded
+  const math={shot,burst:shot*pace,pace,charge,ms,pellets,raw,order,base,own:{cc:crit.cc0,cm:crit.cm0,sc:crit.sc0,rate:(a.speed||it.fireRate||1)*evo.speed,ms:pellets+evo.ms},attack:a,power:power&&!adds?power:0,form:!!a.form,extra,attrition:evo.attrition}; // never rounded
   r.push([melee?'Average DPS (hits only)':'Burst DPS',Math.round(math.burst),1]);
   if(a.form){if(a.charge)r.push(['Rounds per full charge',a.charge],['Damage per full charge',Math.round(shot*a.charge)])} // mods and reloading do not touch the form's own rounds
   else if(!melee&&it.magazineSize){Object.assign(math.own,{mag:it.magazineSize+evo.mag,rl:it.reloadTime||0});
@@ -257,6 +263,9 @@ function results(build){
     const shots=Math.max(1,Math.floor(mag/(a.ammo||1)+1e-9)); // beams use half an ammo a shot, some alternate fires use several
     Object.assign(math,{mag,rl,shots,sustained:shot*shots/(shots/pace+rl)});
     r.push(['Sustained DPS',Math.round(math.sustained),1],['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
+  else if(plain(it.name)==='Regulators'){ // the game lists these two, but Peacemaker never runs dry, so there is no Sustained
+    const mag=Math.max(1,Math.round(100*(1+p('Magazine Capacity')))), rl=it.reloadTime/Math.max(.1,1+p('Reload Speed'));
+    Object.assign(math,{mag,rl});Object.assign(math.own,{mag:100,rl:it.reloadTime});r.push(['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
   r.push(['Average damage per '+(melee?'hit':'shot'),Math.round(shot)],['Critical chance',(cc*100).toFixed(1)+'%'],['Critical multiplier',cm.toFixed(2)+'x'],['Status chance',(sc*100).toFixed(1)+'%'],[melee?'Attack speed':'Fire rate',rate.toFixed(2)]);
   if(!melee)r.push(['Multishot',ms.toFixed(2)]);
   else if(build.cat!=='SentinelWeapons'){
