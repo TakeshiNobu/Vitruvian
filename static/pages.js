@@ -24,7 +24,6 @@ function openMenu(){
     b.append(i,el('b',name));if(id==='codex'&&cxNew)b.append(el('small',cxNew+' new','newtag'));return b}));
   $('menu').showModal();
 }
-$('menu').onclick=e=>{if(e.target===$('menu'))$('menu').close()};
 addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.repeat||e.defaultPrevented)return;
   if($('polmenu')){hidePols();return}

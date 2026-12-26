@@ -12,6 +12,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     asset!("incarnon.css", "text/css; charset=utf-8"),
     asset!("damage.js", "text/javascript; charset=utf-8"),
     asset!("shots.json", "application/json"),
+    asset!("explain.js", "text/javascript; charset=utf-8"),
     asset!("rivens.js", "text/javascript; charset=utf-8"),
     asset!("share.js", "text/javascript; charset=utf-8"),
     asset!("status.js", "text/javascript; charset=utf-8"),
