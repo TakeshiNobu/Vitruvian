@@ -89,7 +89,8 @@ function planForma(b){
 }
 
 // ---------- the search ----------
-function metaBuild(b,model,goal){return atFull(()=>{
+// Against one enemy it keeps the switches as they are, so the result ranks in the matchup window just as it was scored
+function metaBuild(b,model,goal){return (foeOf(goal)?fn=>fn():atFull)(()=>{
   const score=metaScorer(goal,model,b), pool={}, notes=[];
   let out=stripped(b);
   for(const kind of ['Aura','Exilus','Mod','Arcane'])pool[kind]=[...candidates(out,kind,false),...(kind==='Arcane'?ARC.filter(m=>fits(m,'Arcane')):[])].filter(m=>!META_SKIP.includes(m.name)&&(kind==='Arcane')===ARC.includes(m)&&!/^Exilus/.test(m.name));
@@ -148,12 +149,12 @@ function metaScreen(model,only){
     if(p.shards.length)box.append(coachCard('info','Archon shards for this build',(frameShards().some(Boolean)?'The shards you have are already counted. Best use of the empty slots: ':'This frame has no shards yet. Best use of the five slots: ')+
       p.shards.map(x=>x.n+' '+x.x.c+' with '+shardBonus(x.x)).join(', ')+'.'));
     for(const n of p.notes)box.append(el('p',n,'dim'));
-    const how=model.kind==='frame'?'conditional bonuses at max':model.kind==='weapon'?'conditional bonuses at max'+(isMelee(B)?', '+META_COMBO+'x combo':'')+' and '+META_STATUSES+' status types on the target'+(RIVENS.some(m=>fits(m,'Mod'))?'. Rivens you have added are included':''):'';
+    const how=foe?'conditional bonuses '+($('cond').checked?'at max':'off. Tick "Conditional bonuses at max" first to let on-kill and similar mods compete'):model.kind==='frame'?'conditional bonuses at max':model.kind==='weapon'?'conditional bonuses at max'+(isMelee(B)?', '+META_COMBO+'x combo':'')+' and '+META_STATUSES+' status types on the target'+(RIVENS.some(m=>fits(m,'Mod'))?'. Rivens you have added are included':''):'';
     box.append(el('p','How it was picked: the calculator tried every mod in the game data'+(how?' with '+how:'')+'. '+
       (foe?'Scored by damage over '+foeSet.secs+' seconds against a level '+foeSet.level+' '+foe.unit+', with its armor, its weaknesses and status effects counted. Not counted: headshots, abilities, and mods whose effect the calculator cannot read.':model.kind==='weapon'?'Not counted: enemy armor and weaknesses, faction mods (swap a Bane or Expel mod in for a known enemy), and mods whose effect the calculator cannot read, such as Hunter Munitions.':model.kind==='frame'?'Not counted: augments, damage reduction from abilities'+(model.wf?', squad buffs, and arcanes that work by chance, such as Arcane Guardian.':' and squad buffs.'):'Not counted: companion attack and abilities.'),'dim'));
   }
   const add=btn('Put it in a new config',()=>{const c=structuredClone(p.b);c.notes='Meta build plan ('+goals.find(g=>g[0]===goal)[1]+'). '+planText(p)+(p.changed.length?' '+p.changed.map(x=>slotName(p.b,x.i)+': '+polName(x.pol)).join(', ')+'.':'');
-    closeAct();e.names=e.names||[];e.configs.push(c);e.names[e.configs.length-1]=foe?foe.name:'Meta';e.active=e.configs.length-1;openUpgrade(role);say('Added as a new config. The planned forma is only in this config. Tick "Conditional bonuses at max" to see its full numbers.')});
+    closeAct();e.names=e.names||[];e.configs.push(c);e.names[e.configs.length-1]=foe?foe.name:'Meta';e.active=e.configs.length-1;openUpgrade(role);say('Added as a new config. The planned forma is only in this config.'+(foe?'':' Tick "Conditional bonuses at max" to see its full numbers.'))});
   add.disabled=!used.length||e.configs.length>=20;
   screen((foe?'Best against '+foe.name+': ':'Meta build: ')+B.item,'The strongest build this app can calculate. It is not a community tier list.',box,[add,btn('Cancel',closeAct)]);
 }
