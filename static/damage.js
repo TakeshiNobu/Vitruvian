@@ -117,9 +117,9 @@ function weaponTable(b,now,base,old){
     const at=[...r.keys()].find(k=>k.startsWith('Heavy attack at '));if(at)row(basis('Damage',at.slice(16)),at,upTo(r.get(at),0));
   }
   // damage per second: not on the game's screen, so it is kept apart and every number says what it includes
-  const strip=el('div',null,'dps'), cell=(name,key,v,tag)=>{if(!r.has(key))return;used.add(key);const d=el('div'), was=old&&old.r.find(x=>x[0]===key)?.[1];
-    d.append(el('small',name),el('b',upTo(v,v<1000&&!/DPS/.test(key)?1:0)),el('small',tag,'tag'));d.title=upTo(v,3);
-    if(was&&r.get(key)!==was){const p=(r.get(key)/was-1)*100;d.append(el('small',(p>=0?'+':'')+p.toFixed(1)+'% vs pinned',p<0?'bad':'good'))}
+  const strip=el('div',null,'dps'), cell=(name,key,v,tag)=>{if(!r.has(key))return;used.add(key);const d=el('div'), under=el('small',tag,'tag'), was=old&&old.r.find(x=>x[0]===key)?.[1];
+    d.append(el('small',name),el('b',upTo(v,v<1000&&!/DPS/.test(key)?1:0)),under);d.title=upTo(v,3);
+    if(was&&r.get(key)!==was){const p=(r.get(key)/was-1)*100;under.append(el('small',(p>=0?'+':'')+p.toFixed(1)+'% vs pinned',p<0?'bad':'good'))}
     strip.append(explain(d,name,key))};
   cell(melee?'Average hit':shots.length?'Avg '+BOWSHOT.exec(it.attacks[b.attack||0].name)[1].toLowerCase()+' shot':'Average shot','Average damage per '+(melee?'hit':'shot'),m.shot,m.ms>1?'x '+upTo(m.ms,2)+', with crits':'with crits');
   cell(melee?'DPS':'Burst DPS',melee?'Average DPS (hits only)':'Burst DPS',m.burst,melee?'hits only':m.charge?'charging included':'trigger held');
@@ -131,6 +131,7 @@ function weaponTable(b,now,base,old){
   out.append(t);if(wide)out.append(wide);
   if($('cond').checked&&!b.bare)out.append(el('p','Conditional bonuses are on, so this reads higher than the game\'s Arsenal.','dim gnote'));
   out.append(strip);if(more.rows.length)out.append(more);
+  strip.style.setProperty('--cells',strip.childElementCount);
   if(mathOn())strip.append(btn('Show the math',()=>openMath(b),'mathbtn'));
   return out;
 }
