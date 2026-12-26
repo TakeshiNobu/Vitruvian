@@ -15,6 +15,25 @@ function paintNav(){
     return b}));
 }
 
+// ---------- a click outside a window closes it ----------
+// The press and the release must both land outside, so selecting text and letting go past the edge is not a click outside.
+// A window with something half done stays, and says how to leave it: typing or a riven's polarity, or a slot picked but not applied.
+const typedIn=new Set();
+const outsideOf=e=>{const d=e.target;if(d?.tagName!=='DIALOG'||!d.open)return null;const r=d.getBoundingClientRect();
+  return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom?d:null};
+let pressedOut=null;
+addEventListener('pointerdown',e=>{pressedOut=e.button?null:outsideOf(e)},true);
+addEventListener('click',e=>{
+  const d=pressedOut;pressedOut=null;if(!d||outsideOf(e)!==d)return;
+  if(!typedIn.has(d)&&!d.querySelector('.polslot.sel')){d.close();return}
+  const note=d===$('ask')?$('askhint'):$('actnote');note.textContent='Not finished yet. Use the buttons below, or press Esc to drop it.';
+});
+for(const d of [$('act'),$('ask')]){
+  d.addEventListener('input',e=>{if(e.target.type!=='search')typedIn.add(d)});
+  d.addEventListener('click',e=>{if(e.target.closest?.('.rivpols button'))typedIn.add(d)},true);
+  d.addEventListener('close',()=>typedIn.delete(d));
+}
+
 // ---------- small question window ----------
 // resolves to the typed text (or the chosen button's value), or null when closed without choosing
 function ask({title,text='',label,value='',ok='OK',hint,buttons}){

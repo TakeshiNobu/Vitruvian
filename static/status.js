@@ -314,7 +314,6 @@ function openSynth(k){
   $('synthbody').querySelector('.snode.sel')?.focus({preventScroll:true});synth.hov=null;paintInspector();
 }
 $('synthx').onclick=()=>$('synth').close();
-$('synth').onclick=e=>{if(e.target===$('synth'))$('synth').close()};
 $('synth').onclose=()=>{synth=null;$('synthbody').replaceChildren();$('synthinfo').replaceChildren()};
 // Tab turns the inspector's pages while the mouse is on a node, as it does in the pop-ups
 $('synth').addEventListener('keydown',e=>{

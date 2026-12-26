@@ -22,7 +22,6 @@ $('settabs').onkeydown=e=>{
   e.preventDefault();showSet(SETTABS[(SETTABS.findIndex(s=>s.id===setTab)+step+SETTABS.length)%SETTABS.length].id,true);
 };
 $('setx').onclick=()=>$('settings').close();
-$('settings').onclick=e=>{if(e.target===$('settings'))$('settings').close()}; // click outside
 
 async function renderVersion(){
   const j=await(await fetch('/api/about')).json();

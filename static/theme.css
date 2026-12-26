@@ -551,3 +551,11 @@ table.gtable.shots td,table.gtable.shots th{white-space:nowrap;padding-inline:4p
 /* ---- Archwing tab: headings between the Archwing and the Necramech ---- */
 .cardhead{display:flex;align-items:center;gap:12px;margin:4px 0 8px;font-family:var(--head);font-weight:400;font-size:15px;letter-spacing:.12em;color:var(--gold-hi)}
 .cardhead::before,.cardhead::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* ---- what each stat means, and clicking a damage type to narrow the mods ---- */
+#pop.statpop{width:clamp(240px,15vw,320px)}#pop.statpop p{margin:4px 0 0;font-size:14px;line-height:1.4}#pop.statpop small{margin-top:5px}#pop.statpop .cue{color:var(--hi)}
+#out tr:hover td,#out .dps>div:hover,#preview .gunstats tr:hover td{background:rgba(201,164,92,.07)}
+.typerow{cursor:pointer}.typebtn{all:unset;cursor:pointer}.typebtn:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+.typerow.picked td{background:color-mix(in srgb,var(--k) 16%,transparent)}.typerow.picked td:first-child{box-shadow:inset 3px 0 0 var(--k)}.typerow.picked .tname{color:var(--gold-hi)}
+#typechip{margin-left:14px}#typechip button{white-space:nowrap}
+.nomods{grid-row:1/-1;width:max-content;max-width:60ch;margin:auto 12px}

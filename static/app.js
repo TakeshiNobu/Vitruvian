@@ -482,7 +482,7 @@ function statTable(b){
     if(typeof v==='number'&&typeof prev==='number'&&prev){const c=(v/prev-1)*100;td.append(el('div',(c>=0?'+':'')+c.toFixed(1)+'% vs pinned',c<0?'bad':'good'))}
     if(base){const c=effect(k,v,base.get(k));if(c)td.classList.add(c)}
     const lab=statLabel(k);if(k==='Armor'&&b.cat==='Warframes'&&L.focus==='Unairu'){const f=focusMark('Unairu');f.title='200 of this is Stone Skin, from the Unairu focus school';lab.append(' ',f)}
-    tr.append(lab,td);t.append(tr)}
+    tr.append(lab,td);t.append(explain(tr,lab.firstChild.textContent,k))}
   return t;
 }
 // the frame's own weapons and companions appear under it, and follow it when you swap frames
@@ -552,7 +552,7 @@ function renderSwap(){
 }
 function openUpgrade(r){
   role=r;record({s:'upgrade',role:r});B=build(r);sel=Math.max(0,B.slots.findIndex(s=>s.kind==='Mod'));
-  $('search').value='';$('polf').value='';show('upgrade');$('notes').value=B.notes;$('custom').value=B.custom;
+  $('search').value='';$('polf').value='';typePick='';show('upgrade');$('notes').value=B.notes;$('custom').value=B.custom;
   $('attack').replaceChildren(...(isWep()?attacks(item()):[]).map((a,i)=>new Option(a.name,i)));
   $('attack').value=B.attack||0;$('attackrow').hidden=!isWep();render();
 }
@@ -702,20 +702,22 @@ function renderList(){
   $('type').querySelector('[value=Stance]').textContent=kindName('Stance')+' mods';
   for(const o of $('type').options)o.disabled=!!o.value&&!B.slots.some(x=>x.kind===o.value);
   if($('type').selectedOptions[0]?.disabled)$('type').value='';
-  const kind=$('type').value||B.slots[sel].kind, arc=kind==='Arcane', q=$('search').value.toLowerCase(), pf=$('polf').value, rare=$('rarity').value;
+  const kind=$('type').value||B.slots[sel].kind, arc=kind==='Arcane', picking=!!typePick&&kind==='Mod', q=$('search').value.toLowerCase(), pf=$('polf').value, rare=$('rarity').value;
   const used=B.slots.filter((x,i)=>x.id&&!(i===sel&&x.kind===kind)).map(x=>find(x.id));
-  const max=m=>m.levelStats.length-1; let list=(arc?ARC:[...RIVENS,...MODS]).filter(m=>takes(m,kind)&&!used.some(u=>same(u,m))&&(!pf||m.polarity===pf)&&(!rare||m.rarity===rare)&&coachFilter(m)&&(m.name+' '+statsAt(m,max(m)).join(' ')).toLowerCase().includes(q));
+  const max=m=>m.levelStats.length-1; let list=(arc?ARC:[...RIVENS,...MODS]).filter(m=>takes(m,kind)&&!used.some(u=>same(u,m))&&(!pf||m.polarity===pf)&&(!rare||m.rarity===rare)&&coachFilter(m)&&(!picking||typeRank(m)>=0)&&(m.name+' '+statsAt(m,max(m)).join(' ')).toLowerCase().includes(q));
   const mode=$('sort').value;
   if(mode==='prime')list=list.filter(m=>/^Primed /.test(m.name)||m.isPrime);
   if(mode==='rank')list.sort((a,b)=>max(b)-max(a)||a.name.localeCompare(b.name));
   else if(mode==='drain')list.sort((a,b)=>Math.abs(b.baseDrain||0)+max(b)-Math.abs(a.baseDrain||0)-max(a));
   else list.sort((a,b)=>a.name.localeCompare(b.name));
+  if(picking){const at=new Map(list.map(m=>[m,typeRank(m)]));list.sort((a,b)=>at.get(a)-at.get(b))} // the picked type first, then each part of it
   if(!arc)list.sort((a,b)=>!!b.riven-!!a.riven); // your rivens first, the rest as sorted
   $('rivens').hidden=!rivenKind();
   $('picktitle').textContent=(arc?'Arcanes':kind==='Mod'?'Mods':kindName(kind)+' mods')+' ('+list.length+')';
   $('list').replaceChildren(...list.map(m=>{const d=btn('',()=>place(m),'mod '+(m.rarity||''));
     const f=face(m,max(m),arc?null:(kind==='Aura'||kind==='Stance'?-1:1)*(Math.abs(m.baseDrain||0)+max(m)),'');
     draggable(d,{id:m.uniqueName});popOn(d,m,max(m));d.append(f);return d}));
+  paintPick(picking,list.length);
 }
 function setValence(v){for(const c of L.items[role].configs)c.valence=v?{...v}:null;B=build(role)}
 function renderValence(){
@@ -743,6 +745,7 @@ function renderStats(){
   // Condition Overload on melee; a few gun mods (Galvanized) count statuses too
   $('statuslab').hidden=!melee&&!evoCountsStatuses(B)&&!B.slots.some(s=>{const m=find(s.id);return m&&/per Status Type/i.test(statsAt(m,s.rank).join(' '))});
   const now=results(B);const odd=petMisfits();if(odd.length)$('out').prepend(el('p','The game does not let you put '+odd.join(', ')+' here.','bad'));$('out').append(...feedList(now));if(now.skipped.length){$('out').append(el('h3','Not counted'));now.skipped.forEach(x=>$('out').append(marked('p',x,'dim')))}
+  paintPick(!!typePick&&!$('typechip').hidden,1);
   renderCoach();
 }
 function renderForma(){
@@ -1024,7 +1027,7 @@ function setPols(pols){ // forma belongs to the item, so every config gets it
   for(const c of L.items[role].configs)c.slots.forEach((s,i)=>{if(i in pols)s.pol=pols[i]});
 }
 function screen(title,note,body,buttons){
-  $('act').classList.remove('snug');
+  $('act').classList.remove('snug');typedIn.delete($('act'));
   $('acttitle').textContent=title;$('actnote').textContent=note;$('actbody').replaceChildren(body);
   $('actbtns').replaceChildren(...buttons);if(!$('act').open)$('act').showModal();
 }
