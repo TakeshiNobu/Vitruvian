@@ -13,6 +13,3 @@ jobs:
           sleep 3
           curl -s -XPOST -H 'X-Planner: 1' http://127.0.0.1:8766/api/update -d '{}' | head -c 300; echo
           cd ocrtry && node try.js
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: miss, path: ocrtry/miss*.png, if-no-files-found: ignore}

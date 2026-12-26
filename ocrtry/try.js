@@ -37,10 +37,10 @@ const ART='https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img
   await q.evaluate(()=>document.fonts.ready);
   const png=await q.screenshot();if(process.env.SAVE)require('fs').writeFileSync('/tmp/w/syn'+n+'.png',png);await q.close();
   const t=Date.now();const said=[];p.removeAllListeners('response');p.on('response',async r=>{if(r.url().endsWith('readshot'))said.push(...(await r.json().catch(()=>({}))).lines?.map(l=>l.text)||[])});
-  const got=await p.evaluate(async s=>{try{const cv=await shotCanvas(await(await fetch('data:image/png;base64,'+s)).blob());const r=await readShot(cv);return {f:r.frame,fs:r.frameSure,n:r.name,st:r.stats,s:r.slots.map(s=>({id:s.id,name:find(s.id)?.name,rank:s.rank,check:s.check,sure:s.sure,why:s.why,v:s.marks?.map(Math.round)}))}}catch(e){return {err:e.message}}},png.toString('base64'));
+  const got=await p.evaluate(async s=>{try{const cv=await shotCanvas(await(await fetch('data:image/png;base64,'+s)).blob());const r=await readShot(cv);return {f:r.frame,fs:r.frameSure,n:r.name,st:r.stats,s:r.slots.map(s=>({id:s.id,name:find(s.id)?.name,rank:s.rank,check:s.check,sure:s.sure,why:s.why,cut:s.cut,lines:s.said,v:s.marks?.map(Math.round)}))}}catch(e){return {err:e.message}}},png.toString('base64'));
   console.log(`== ${n} ${w}x${h} ${dark?'dark':'light'} ${Date.now()-t} ms: want ${want.f}, got ${got.f} sure=${got.fs} name="${got.n}" ${JSON.stringify(got.st)} ${got.err||''}`);
   console.log('   '+said.filter(x=>/grad|effic|%|\[|0\/0/i.test(x)||/^\d+/.test(x)).join(' ; ').slice(0,300));let miss=0;
   for(const [i,m] of want.slots.entries()){all++;const g=got.s?.[i];if(g?.check)flag++;if(!g||g.id!==m.id||g.rank!==m.rank){bad++;miss=1;if(!g?.check)quiet++;console.log('   WRONG',m.k,m.name,m.rank+'/'+m.max,'->',g&&JSON.stringify(g))}}
-  if(miss)require('fs').writeFileSync('miss'+n+'.png',png);
+  if(miss){const i=want.slots.findIndex((m,i)=>got.s?.[i]?.id!==m.id||got.s?.[i]?.rank!==m.rank);const c=await p.evaluate(async([s,i,cut])=>{const cv=await shotCanvas(await(await fetch('data:image/png;base64,'+s)).blob());const o=el('canvas');o.width=cut[2];o.height=cut[3];o.getContext('2d').drawImage(cv,-cut[0],-cut[1]);return o.toDataURL('image/webp',.9)},[png.toString('base64'),i,got.s[i].cut]);console.log('CUT'+n+' '+c+' '+JSON.stringify(got.s[i].lines))}
  }
  console.log(`${all-bad} of ${all} right, ${flag} flagged, ${quiet} wrong without a flag`);await b.close()})().catch(e=>{console.log(e);process.exit(1)});

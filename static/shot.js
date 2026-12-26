@@ -183,12 +183,13 @@ async function readShot(cv){
 
   // whose build it is, what the config is called and the ability numbers
   const gear=[...all(['Warframes']),...all(['Primary','Secondary','Melee','Sentinels','Pets','SentinelWeapons','Archwing','Necramechs','Arch-Gun','Arch-Melee'])];
-  const whose=from=>{const runs=new Set();
-    for(const l of from){const w=l.text.replace(/^.*upgrades?/i,'').replace(/[\[({].*$/,'').split(/[\s\/|]+/).filter(x=>letters(x)&&!/unranked/i.test(x));
+  const whose=from=>{const runs=new Set(), rows=[]; // the title often comes back in pieces next to each other
+    for(const l of [...from].sort((a,b)=>a.x-b.x)){const r=rows.find(r=>Math.abs(mid(r)[1]-mid(l)[1])<.5*r.h&&l.x>=r.x+r.w-.05*p);if(r)Object.assign(r,around([r,l]),{text:r.text+' '+l.text});else rows.push({...around([l]),text:l.text})}
+    for(const l of [...rows,...from]){const w=l.text.replace(/^.*upgrades?/i,'').replace(/[\[({].*$/,'').split(/[\s\/|]+/).filter(x=>letters(x)&&!/unranked/i.test(x));
       for(let i=0;i<Math.min(3,w.length);i++)for(let n=1;n<=w.length-i&&n<30;n++)runs.add(letters(w.slice(i,i+n).join('')))}
     let best=null;for(const t of runs)if(t.length>2)for(const o of gear){const sure=alike(t,letters(o.name))+.004*Math.min(t.length,20);if(!best||sure>best.sure)best={...o,sure}} // the longest name wins a tie: Nova Prime, not Nova
     return best};
-  let who=whose([...(title?.lines||[]),...(top?[top]:[])]), name=activeTab(cv,g,lines), stats=shotStats(g,lines);
+  let who=whose([...(title?.lines||[]),...(top?lines.filter(l=>Math.abs(mid(l)[1]-mid(top)[1])<.5*top.h):[])]), name=activeTab(cv,g,lines), stats=shotStats(g,lines);
   if(!(who?.sure>=.84)||!name||Object.keys(stats).length<4){ // thin letters on a busy background: cut those parts out too
     const part=(x0,x1,y0,y1)=>{const x=Math.max(0,g.x+x0*p), y=Math.max(0,g.y+y0*p);return {x,y,w:Math.min(cv.width,g.x+x1*p)-x,h:Math.min(cv.height,g.y+y1*p)-y}};
     const parts=[part(-4,.4,-.95,-.68),part(-.7,3.72,-.63,-.47),part(-2.56,-.85,-.45,.75)].filter(c=>c.w>20&&c.h>10);
@@ -217,7 +218,7 @@ function readSlot([soft,f],c,p,frame,seen){
   const s={kind:c.kind,id:null,rank:0,sure:0,check:!seen,why:seen?'':'Outside the picture',cut:null,guess:[]};if(!seen)return s;
   const arc=c.kind==='Arcane';
   s.cut=[c.cx-.47*p,c.cy-(arc?.205:.235)*p,.94*p,.47*p]; // the piece of the picture to show beside it
-  const text=c.lines.map(l=>l.text).join(' ');
+  const text=c.lines.map(l=>l.text).join(' ');s.said=[text,f,p,c.cx,c.cy];
   const got=closest(c.lines,fitting(frame,c.kind));s.guess=got.slice(0,5).map(x=>x.m.uniqueName);
   if(got[0]?.sure>=.7&&!(arc&&alike(letters(text),'emptyarcaneslot')>.6)){
     const {m,sure,lines}=got[0], max=m.levelStats.length-1, n=arc?countStones(soft,c.cx*f,(c.cy+(SHOT.stones[0]+(lines.length-1)*.083)*p)*f,p*f,max):countDots(soft,c.cx*f,c.cy*f,p*f,max);
