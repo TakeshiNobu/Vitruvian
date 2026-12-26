@@ -5,9 +5,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - shell: powershell
+      - shell: bash
         run: |
-          Get-WindowsCapability -Online | Where-Object Name -like 'Language.OCR*en-US*' | Format-List
-          [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null
-          [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | Format-List
-          [Windows.Media.Ocr.OcrEngine]::MaxImageDimension
+          cargo build --example serve --locked 2>&1 | tail -3
+          (cd ocrtry && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i playwright 2>&1 | tail -1)
+          mkdir root && (target/debug/examples/serve.exe root > serve.log 2>&1 &)
+          sleep 3
+          curl -s -XPOST -H 'X-Planner: 1' http://127.0.0.1:8766/api/update -d '{}' | head -c 300; echo
+          cd ocrtry && node try.js
