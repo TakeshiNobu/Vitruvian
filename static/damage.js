@@ -72,7 +72,7 @@ function weaponTable(b,now,base,old){
   row('Critical Damage','Critical multiplier',upTo(c.cm,1)+'x',upTo(c.cm,3)+'x');
   row(many?'Status / Projectile':'Status','Status chance',pctOf(c.sc),pctOf(c.sc,3));
   const talonOnly=k=>m.talon[k]&&Object.entries(PAIR).some(([mix,of])=>c.dmg[mix]&&of.includes(k)&&of.includes('tau'));
-  const typeCell=k=>{const td=TYPE[k]?statLabel(k+' per hit'):el('td',cap1(k));if(talonOnly(k))td.append(el('small','Phoenix Talons','tag'));return td};
+  const typeCell=k=>{const td=TYPE[k]?statLabel(k+' per hit'):el('td',cap1(k));if(m.talon[k]){const f=focusMark('Madurai');f.title=upTo(m.talon[k]*c.scale*c.again,1)+' of this is Phoenix Talons, from the Madurai focus school';if(talonOnly(k))td.append(el('small','Phoenix Talons','tag'));td.append(' ',f)}return td};
   for(const k of byGame(c.dmg))row(typeCell(k),k+' per hit',upTo(c.dmg[k],1),c.dmg[k]+(melee?' a hit':' a projectile'));
   const power=frameStrength(b), tags=[!melee&&m.ms>1&&'x '+upTo(m.ms,2)+' multishot',power&&upTo(power,1)+'% Strength'].filter(Boolean).join(', ');
   used.add('Total per hit');
@@ -178,7 +178,7 @@ function openMath(b){
   const now=results(b), c=now.calc, m=c.math, melee=isMelee(b), body=$('mathbody');
   $('mathtitle').textContent='The math: '+b.item;
   $('mathsub').textContent=[attacks(itemOf(b)).length>1&&m.attack.name,$('cond').checked?'conditional bonuses on':'conditional bonuses off, like the game\'s Arsenal'].filter(Boolean).join(' · ');
-  const line=(label,value,small,hot)=>{const d=el('div',null,'mline'+(hot?' hot':''));d.append(el('span',label),el('i'),el('b',value));if(small)d.append(el('small',small));return d};
+  const line=(label,value,small,hot)=>{const d=el('div',null,'mline'+(hot?' hot':''));d.append(el('span',label),el('i'),el('b',value));if(small)d.append(marked('small',small));return d};
   const left=el('section'), right=el('section');
   left.append(el('h3','What you have equipped adds'));
   for(const [title,what,keys] of MATHGROUPS){
@@ -187,7 +187,7 @@ function openMath(b){
     left.append(el('h4',title),el('small',what,'dim'),...[...same.values()].map(x=>line(x.from,x.flat?flatText(x):signedNum(x.v)+(PLAIN[x.k]||'% '+x.k.toLowerCase()))));
   }
   if(!left.querySelector('.mline'))left.append(el('p','Nothing yet. These are the weapon\'s own numbers.','dim'));
-  left.append(el('h4','Not in these numbers'),...mathNotes(b,now).map(x=>el('p',x,'dim')));
+  left.append(el('h4','Not in these numbers'),...mathNotes(b,now).map(x=>marked('p',x,'dim')));
   right.append(el('h3','Step by step'));
   const steps=el('div',null,'msteps');right.append(steps);
   for(const [title,rows] of mathSteps(b,c)){const g=el('div');g.append(el('h4',title),...rows.map(x=>line(...x)));steps.append(g)}

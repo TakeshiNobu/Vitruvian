@@ -542,3 +542,4 @@ table.gtable th{padding:3px 6px 1px;text-align:left;font-size:13px;line-height:1
 .receipt b{display:block;font-size:21px;font-weight:600}.receipt span{font-size:19px;color:var(--gold)}.receipt small{color:var(--d)}.receipt .hot b{color:var(--gold-hi)}
 @media(min-width:1500px){#math{width:1400px}.mathcols{grid-template-columns:minmax(0,1fr) minmax(0,2.15fr)}.msteps{columns:2;column-gap:36px}.msteps>div{break-inside:avoid;padding-top:1px}}
 @media(max-width:760px){.mathcols{grid-template-columns:1fr}}
+.fmark{white-space:nowrap;color:var(--gold)}.fmark svg{width:1.35em;height:1.1em;vertical-align:-.2em;margin-right:4px}.fmark[role=img] svg{margin-right:0}
