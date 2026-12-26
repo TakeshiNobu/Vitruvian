@@ -42,7 +42,7 @@ function weaponTable(b,now,base,old){
     if(was&&r.get(key)!==was){const p=(r.get(key)/was-1)*100;d.append(el('small',(p>=0?'+':'')+p.toFixed(1)+'% vs pinned',p<0?'bad':'good'))}
     strip.append(d)};
   cell(melee?'Average hit':'Average shot','Average damage per '+(melee?'hit':'shot'),m.shot,m.ms>1?'x '+upTo(m.ms,2)+', with crits':'with crits');
-  cell(melee?'DPS':'Burst DPS',melee?'Average DPS (hits only)':'Burst DPS',m.burst,melee?'hits only':'trigger held');
+  cell(melee?'DPS':'Burst DPS',melee?'Average DPS (hits only)':'Burst DPS',m.burst,melee?'hits only':m.charge?'charging included':'trigger held');
   cell('Sustained DPS','Sustained DPS',m.sustained,'reloads included');
   if(m.form&&r.has('Damage per full charge')){used.add('Rounds per full charge');cell('Full charge','Damage per full charge',m.shot*m.attack.charge,m.attack.charge+' rounds')}
   const more=el('table'), out=el('div',null,'gunstats');
@@ -69,6 +69,7 @@ function modded(own,pct,final,show){
   const rest=final-own*(1+pct/100);
   return show(own)+(pct?' x (1 '+(pct<0?'- ':'+ ')+upTo(Math.abs(pct),2)+'%)':'')+(Math.abs(rest)>1e-6?(rest>0?' + ':' - ')+show(Math.abs(rest))+' after mods':'');
 }
+const speedup=(c,m)=>m.attack.charge_time/m.charge;
 function mathSteps(b,c){
   const m=c.math, melee=isMelee(b), t=k=>c.t[k]||0, mult=c.scale*c.again, own=m.own, x2=v=>upTo(v,2)+'x', one=melee?'hit':'projectile', out=[];
   const add=(title,...rows)=>out.push([title,rows.filter(Boolean)]);
@@ -89,20 +90,21 @@ function mathSteps(b,c){
   add('Speed',
     !melee&&['Multishot',upTo(m.ms,3),modded(own.ms,t('Multishot'),m.ms,v=>upTo(v,2))],
     [melee?'Attack speed':'Fire rate',upTo(c.rate,3)+' a second',Math.abs(speed-c.rate)<1e-6?modded(own.rate,t('Fire Rate'),c.rate,v=>upTo(v,3)):'held at the lowest rate counted'],
+    m.charge&&['Charge time',upTo(m.charge,3)+'s',upTo(m.attack.charge_time,2)+'s'+(speedup(c,m)!==1?' / '+upTo(speedup(c,m),3)+' fire rate':'')],
+    m.charge&&['Shots a second, charging included',upTo(m.pace,3),'1 / ('+upTo(m.charge,3)+'s charge + '+upTo(1/c.rate,3)+'s between shots)'],
     m.mag&&['Magazine',upTo(m.mag,0),upTo(own.mag,0)+(t('Magazine Capacity')?' x (1 '+(t('Magazine Capacity')<0?'- ':'+ ')+upTo(Math.abs(t('Magazine Capacity')),2)+'%), rounded':'')],
+    m.shots!==m.mag&&m.mag&&['Shots in a magazine',upTo(m.shots,0),upTo(m.mag,0)+' ammo / '+m.attack.ammo+' ammo a shot'+(m.attack.ammo<1?', so it fires longer before each reload':'')],
     m.mag&&['Reload',upTo(m.rl,3)+'s',upTo(own.rl,2)+'s'+(t('Reload Speed')?' / (1 '+(t('Reload Speed')<0?'- ':'+ ')+upTo(Math.abs(t('Reload Speed')),2)+'%)':'')]);
   const total=c.hit*m.ms, avg=m.shot/total, perks=m.extra||m.attrition;
   add('Put together',
     !melee&&['Total, as the game\'s Arsenal shows it',upTo(total,2),upTo(c.hit,2)+' a projectile x '+upTo(m.ms,3)+' multishot'],
     ['Average '+(melee?'hit':'shot'),upTo(m.shot,2),upTo(total,2)+' x '+upTo(avg,4)+(perks?', crits and Incarnon perks averaged':', from 1 + '+pctOf(c.cc,2)+' x ('+upTo(c.cm,2)+' - 1)')],
-    [melee?'DPS, hits only':'Burst DPS, trigger held',upTo(m.burst,1),upTo(m.shot,2)+' x '+upTo(c.rate,3)+' a second',m.sustained===undefined],
-    m.sustained!==undefined&&['Sustained DPS, reloads included',upTo(m.sustained,1),upTo(m.shot,2)+' x '+upTo(m.mag,0)+' shots / ('+upTo(m.mag/c.rate,3)+'s firing + '+upTo(m.rl,3)+'s reloading)',1]);
+    [melee?'DPS, hits only':m.charge?'Burst DPS, charging included':'Burst DPS, trigger held',upTo(m.burst,1),upTo(m.shot,2)+' x '+upTo(m.pace,3)+' a second',m.sustained===undefined],
+    m.sustained!==undefined&&['Sustained DPS, reloads included',upTo(m.sustained,1),upTo(m.shot,2)+' x '+upTo(m.shots,0)+(m.shots===1?' shot':' shots')+' / ('+upTo(m.shots/m.pace,3)+'s firing + '+upTo(m.rl,3)+'s reloading)',1]);
   return out;
 }
 function mathNotes(b,now){
-  const m=now.calc.math, out=[];
-  if(m.attack.ammo&&m.mag)out.push('This attack uses '+m.attack.ammo+' ammo a shot. Sustained DPS counts 1, so the real number is '+(m.attack.ammo<1?'higher':'lower')+'.');
-  if(m.attack.charge_time)out.push('This attack takes '+m.attack.charge_time+'s to charge before mods. That wait is not in the DPS, so the real number is lower.');
+  const out=[];
   if(exItem(b.cat,b.item))out.push('This weapon comes from an ability. Your Ability Strength is not added.');
   out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers.',...now.skipped);
   return out;
@@ -128,7 +130,7 @@ function openMath(b){
   const receipt=el('div',null,'receipt'), box=(v,l,hot)=>{const d=el('div',null,hot?'hot':'');d.append(el('b',v),el('small',l));return d}, sign=s=>el('span',s);
   receipt.append(box(upTo(c.hit,2),melee?'one hit':'one projectile'));
   if(!melee)receipt.append(sign('\u00d7'),box(upTo(m.ms,2),'multishot'));
-  receipt.append(sign('\u00d7'),box(upTo(m.shot/(c.hit*m.ms),3),m.extra||m.attrition?'crits and perks':'crits, averaged'),sign('\u00d7'),box(upTo(c.rate,2),melee?'attacks a second':'shots a second'),sign('='),box(upTo(m.burst,0),melee?'DPS':'burst DPS',1));
+  receipt.append(sign('\u00d7'),box(upTo(m.shot/(c.hit*m.ms),3),m.extra||m.attrition?'crits and perks':'crits, averaged'),sign('\u00d7'),box(upTo(m.pace,2),melee?'attacks a second':'shots a second'),sign('='),box(upTo(m.burst,0),melee?'DPS':'burst DPS',1));
   if(m.sustained!==undefined)receipt.append(sign('\u00d7'),box(pctOf(m.sustained/m.burst),'of the time firing'),sign('='),box(upTo(m.sustained,0),'sustained DPS',1));
   const cols=el('div',null,'mathcols');cols.append(left,right);
   body.replaceChildren(receipt,cols,el('p','Nothing is rounded until it is shown, so steps can look off by a digit when you redo them by hand.','dim'));
