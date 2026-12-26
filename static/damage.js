@@ -33,9 +33,10 @@ function weaponTable(b,now,base,old){
   row('Critical Damage','Critical multiplier',upTo(c.cm,1)+'x',upTo(c.cm,3)+'x');
   row(many?'Status / Projectile':'Status','Status chance',pctOf(c.sc),pctOf(c.sc,3));
   for(const k of byGame(c.dmg))row(statLabel(k+' per hit'),k+' per hit',upTo(c.dmg[k],1),c.dmg[k]+(melee?' a hit':' a projectile'));
+  const power=frameStrength(b), tags=[!melee&&m.ms>1&&'x '+upTo(m.ms,2)+' multishot',power&&upTo(power,1)+'% Strength'].filter(Boolean).join(', ');
   used.add('Total per hit');
-  if(melee){used.delete('Total per hit');row('Total','Total per hit',upTo(c.hit,1),String(c.hit))}
-  else row(m.ms>1?basis('Total','x '+upTo(m.ms,2)+' multishot'):'Total','Total x multishot',upTo(c.hit*m.ms,1),upTo(c.hit,3)+' a projectile x '+m.ms+' multishot = '+c.hit*m.ms);
+  if(melee){used.delete('Total per hit');row(tags?basis('Total',tags):'Total','Total per hit',upTo(c.hit,1),String(c.hit))}
+  else row(tags?basis('Total',tags):'Total','Total x multishot',upTo(c.hit*m.ms,1),upTo(c.hit,3)+' a projectile x '+m.ms+' multishot = '+c.hit*m.ms);
   // damage per second: not on the game's screen, so it is kept apart and every number says what it includes
   const strip=el('div',null,'dps'), cell=(name,key,v,tag)=>{if(!r.has(key))return;used.add(key);const d=el('div'), was=old&&old.r.find(x=>x[0]===key)?.[1];
     d.append(el('small',name),el('b',upTo(v,v<1000&&!/DPS/.test(key)?1:0)),el('small',tag,'tag'));d.title=upTo(v,3);
@@ -78,7 +79,7 @@ function mathSteps(b,c){
   const from=(k,v)=>m.raw.some(([x])=>x===k||(x==='fire'&&k==='heat')||PAIR[k]?.includes(x))?upTo(v,2):upTo(v/m.base*100,2)+'% of '+upTo(m.base,2);
   const plain=1+t('Damage')/100, other=mult/plain;
   add('One '+one,
-    ['The weapon\'s own damage',upTo(m.base,2),m.raw.map(([k,v])=>upTo(v,2)+' '+cap1(k==='fire'?'heat':k)).join(' + ')],
+    ['The weapon\'s own damage',upTo(m.base,2),m.raw.map(([k,v])=>upTo(v,2)+' '+cap1(k==='fire'?'heat':k)).join(' + ')+(m.power?', from '+upTo(m.base/m.power*100,2)+' x '+upTo(m.power,2)+'% Ability Strength':'')],
     ['Base damage multiplier','x '+upTo(mult,3),'1 '+(t('Damage')<0?'- ':'+ ')+upTo(Math.abs(t('Damage')),2)+'%'+(Math.abs(other-1)>1e-6?' x '+upTo(other,3)+' from perks and companions':'')],
     ...byGame(c.dmg).map(k=>[cap1(k)+(parts(k)?' ('+parts(k)+')':''),upTo(c.dmg[k],2),from(k,c.dmg[k]/mult)+' x '+upTo(mult,3)]),
     ['One '+one,upTo(c.hit,2),byGame(c.dmg).map(k=>upTo(c.dmg[k],2)).join(' + '),1]);
@@ -93,7 +94,7 @@ function mathSteps(b,c){
     m.charge&&['Charge time',upTo(m.charge,3)+'s',upTo(m.attack.charge_time,2)+'s'+(speedup(c,m)!==1?' / '+upTo(speedup(c,m),3)+' fire rate':'')],
     m.charge&&['Shots a second, charging included',upTo(m.pace,3),'1 / ('+upTo(m.charge,3)+'s charge + '+upTo(1/c.rate,3)+'s between shots)'],
     m.mag&&['Magazine',upTo(m.mag,0),upTo(own.mag,0)+(t('Magazine Capacity')?' x (1 '+(t('Magazine Capacity')<0?'- ':'+ ')+upTo(Math.abs(t('Magazine Capacity')),2)+'%), rounded':'')],
-    m.shots!==m.mag&&m.mag&&['Shots in a magazine',upTo(m.shots,0),upTo(m.mag,0)+' ammo / '+m.attack.ammo+' ammo a shot'+(m.attack.ammo<1?', so it fires longer before each reload':'')],
+    m.shots&&m.shots!==m.mag&&['Shots in a magazine',upTo(m.shots,0),upTo(m.mag,0)+' ammo / '+m.attack.ammo+' ammo a shot'+(m.attack.ammo<1?', so it fires longer before each reload':'')],
     m.mag&&['Reload',upTo(m.rl,3)+'s',upTo(own.rl,2)+'s'+(t('Reload Speed')?' / (1 '+(t('Reload Speed')<0?'- ':'+ ')+upTo(Math.abs(t('Reload Speed')),2)+'%)':'')]);
   const total=c.hit*m.ms, avg=m.shot/total, perks=m.extra||m.attrition;
   add('Put together',
@@ -105,7 +106,9 @@ function mathSteps(b,c){
 }
 function mathNotes(b,now){
   const out=[];
-  if(exItem(b.cat,b.item))out.push('This weapon comes from an ability. Your Ability Strength is not added.');
+  if(exItem(b.cat,b.item)&&['Ironbride','Arquebex'].includes(plain(b.item)))out.push('This weapon goes by your Necramech\'s Ability Strength, which is not added.');
+  if(frameStrength(b)&&modText(build('frame'),'Precision Intensify'))out.push('Precision Intensify raises this weapon in a mission. It is left out here, as in the game\'s Arsenal.');
+  if(plain(b.item)==='Regulators')out.push('Peacemaker\'s damage bonus that builds while you shoot is not in these numbers. It never needs to reload, so there is no Sustained DPS.');
   out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers.',...now.skipped);
   return out;
 }

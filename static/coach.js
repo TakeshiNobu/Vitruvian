@@ -184,7 +184,7 @@ const shardHits=(key,cat)=>({'melee weapon':cat==='Melee','primary weapon':cat==
 const dpsKey=res=>res.r.some(x=>x[0]==='Sustained DPS')?'Sustained DPS':res.r[0][0];
 function weaponScore(b){const r=results(b);return Math.log(Math.max(1,r.calc.math.sustained??r.calc.math.burst))+.1*Math.log(1+readStat(r,'Status chance')/100*(readStat(r,'Multishot')||1))}
 function coachWeapon(b){
-  const res=results(b), none=results(bare(b)), t=b.cat==='SentinelWeapons'?res.calc.t:totals(b).t, melee=isMelee(b), it=D[b.cat].find(x=>x.name===b.item), hit=melee?'hit':'shot';
+  const res=results(b), none=results(bare(b)), t=b.cat==='SentinelWeapons'||frameStrength(b)?res.calc.t:totals(b).t, melee=isMelee(b), it=D[b.cat].find(x=>x.name===b.item), hit=melee?'hit':'shot';
   const m={kind:'weapon',targets:[],syn:[],rules:[],links:[]}, g=k=>readStat(res,k), g0=k=>readStat(none,k);
   const cc=g('Critical chance'), cm=g('Critical multiplier'), sc=g('Status chance'), ms=g('Multishot')||1, key=dpsKey(res), dps=g(key), dps0=g0(key);
   const critGain=1+cc/100*(cm-1), procs=sc/100*ms, crit=critGain>=2, stat=procs>=1;
@@ -216,7 +216,7 @@ function coachWeapon(b){
   if((t['Critical Chance']||0)>0&&(t['Critical Damage']||0)>0)m.syn.push({head:'Critical chance + critical damage',slots:[],text:'Together they multiply your damage by '+critGain.toFixed(2)+', up from '+(1+cc0/100*(g0('Critical multiplier')-1)).toFixed(2)+' unmodded.'});
   m.rules.push(['Mix, don\'t stack','Bonuses of the same kind add together. Different kinds multiply. One mod each of base damage'+(melee?', attack speed':', multishot')+', crit and element beats three of the same.']);
   m.rules.push(['Order matters','Elements combine in slot order, left to right. Drag the mods around to change what they make.']);
-  if(isExaltedRole(role))m.rules.push(['Exalted weapon','Your Warframe\'s Ability Strength is not added to these numbers.']);
+  if(isExaltedRole(role))m.rules.push(['Exalted weapon',frameStrength(b)?'Your Warframe\'s Ability Strength, '+upTo(frameStrength(b),2)+'%, is counted. '+(STRENGTH_ADDS[plain(b.item)]?'It adds to base damage mods, so the more Strength you have, the less those mods give.':'It multiplies with base damage mods.'):'Your Warframe\'s Ability Strength does not count here.']);
   m.score=weaponScore;
   m.diff=(from,to)=>{const p=results(from),q=results(to),k=dpsKey(p),x=readStat(p,k),y=readStat(q,k);
     const more=['Critical chance','Critical multiplier','Status chance','Multishot','Fire rate','Attack speed'].map(n=>[n,p.r.find(r=>r[0]===n)?.[1],q.r.find(r=>r[0]===n)?.[1]]).filter(z=>z[1]!==z[2]);
