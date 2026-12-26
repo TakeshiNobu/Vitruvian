@@ -14,6 +14,7 @@ UPDATING THE APP
   you click "Install". It then offers to close and reopen itself.
   The previous version is kept as vitruvian.old.exe. To roll back, close the app,
   delete vitruvian.exe and rename vitruvian.old.exe to vitruvian.exe.
+  Every version's patch notes are in Settings, under Patch notes.
 
 BRING YOUR OLD BUILDS OVER
   Copy the "builds" folder from your old ArsenalPlanner folder into this folder.
@@ -30,7 +31,7 @@ WHAT IT TOUCHES
 WHILE GAMING
   While the window can be seen, the ticker keeps scrolling and live info is
   refreshed every couple of minutes. Minimise it to stop that. You can also turn
-  the ticker off on the About page. Hotfix pop-ups use the same refresh and can be
+  the ticker off in Settings. Hotfix pop-ups use the same refresh and can be
   turned off on the News page.
 
 SOURCE CODE

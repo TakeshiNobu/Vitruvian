@@ -1,21 +1,19 @@
-// Menu, About, Live, ticker and star chart. Everything here reads public web data only.
+// Menu, Live, ticker and star chart. Everything here reads public web data only.
 const PAGES=[ // id, name, icon drawn in the app's line style
   ['arsenal','Arsenal','M32 6 50 20 44 50 32 58 20 50 14 20ZM32 18v30M22 28l10 8 10-8'],
   ['codex','Codex','M32 14C24 8 14 8 8 10v40c6-2 16-2 24 4 8-6 18-6 24-4V10c-6-2-16-2-24 4ZM32 14v40'],
   ['live','Live feed','M32 34a2 2 0 1 0 .1 0M21 45a16 16 0 0 1 0-22M43 23a16 16 0 0 1 0 22M13 53a27 27 0 0 1 0-38M51 15a27 27 0 0 1 0 38'],
   ['news','News','M10 12h36v36a6 6 0 0 0 6 6H16a6 6 0 0 1-6-6ZM46 24h8v24a6 6 0 0 1-6 6M18 22h20v10H18ZM18 40h20M18 47h14'],
   ['chart','Star chart','M32 24a8 8 0 1 0 .1 0M8 40c-6-12 8-24 26-26s32 8 28 18-20 18-34 18S11 47 8 40ZM52 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'],
-  ['about','About','M32 6 58 32 32 58 6 32ZM32 29v15M32 20v1']];
+  ['settings','Settings','M8 18h24M44 18h12M38 12a6 6 0 1 0 .1 0M8 32h6M26 32h30M20 26a6 6 0 1 0 .1 0M8 46h28M48 46h8M42 40a6 6 0 1 0 .1 0']];
 let liveVisited=false;
 function openPage(id){
-  if(id==='about'){renderAbout();$('about').showModal();return} // a window over the current page
+  if(id==='settings'){openSettings();return} // a window over the current page
   show(id);record({s:id});
   if(id==='live'){renderLive();fetchLive(!liveVisited);liveVisited=true}
   if(id==='news')openNews();
   if(id==='chart')renderChart();
 }
-$('aboutx').onclick=()=>$('about').close();
-$('about').onclick=e=>{if(e.target===$('about'))$('about').close()}; // click outside
 function go(id){if(id==='arsenal'){show('arsenal');renderArsenal()}else if(id==='codex')openCodex();else openPage(id)}
 // Escape opens the menu in the middle of the screen
 function openMenu(){
@@ -36,12 +34,6 @@ addEventListener('keydown',e=>{
   e.preventDefault();openMenu();
 });
 
-async function renderAbout(){
-  const j=await(await fetch('/api/about')).json();
-  $('appver').textContent='Version '+j.app;$('ver').textContent='Game data '+(j.data||'not downloaded yet');
-  $('checked').textContent=j.checked?'Last checked '+new Date(j.checked*1000).toLocaleString():'';
-}
-$('update').addEventListener('click',()=>setTimeout(renderAbout,4000));
 // ---------- live world state ----------
 let live=null, liveAt=0, liveBusy=false, fisTab='Normal', tickSig='';
 const list=x=>Array.isArray(x)?x:[];

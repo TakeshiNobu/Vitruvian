@@ -55,17 +55,18 @@ addEventListener('pointerdown',e=>{if(!$('notices').hidden&&!e.target.closest('#
 const tell=m=>window.ipc?.postMessage(m);
 
 // ---------- app updates ----------
-let appNext=null, appReady=null; // version on offer; version installed and waiting for a restart
+let appNext=null, appNotes='', appReady=null; // version on offer and its patch notes; version installed and waiting for a restart
 function paintApp(msg,busy){
   $('appmsg').textContent=msg;$('appupdate').disabled=!!busy;
+  $('appwhat').hidden=!appNext;$('appwhat').textContent="What's new in "+appNext;
   $('appupdate').textContent=appReady?'Restart now':appNext?'Install '+appNext:'Check for app update';
 }
 let appAsked=0;
 // live: found while the app was already open, so it also pops up; asking again about the same version stays quiet
 async function checkApp(live){
-  appAsked=Date.now();const v=(await post('/api/appcheck',{})).latest;
+  appAsked=Date.now();const {latest:v,notes:text}=await post('/api/appcheck',{});
   if(live&&(!v||v===appNext||appReady||$('appupdate').disabled))return;
-  appNext=v;
+  appNext=v;appNotes=text||'';
   if(live)toast('Vitruvian update','Version '+v+' is out',()=>{$('notices').hidden=false;$('bell').setAttribute('aria-expanded',true)}).classList.add('ours');
   if(appNext)notify('app',{title:'Version '+appNext+' is out',text:'A newer Vitruvian is ready to install. Your builds are not touched.',action:'Install',fn:installApp});
   paintApp(appNext?'Version '+appNext+' is available.':'You have the newest version.')}
@@ -79,7 +80,7 @@ async function installApp(){
   offerRestart();
 }
 async function offerRestart(){
-  if(document.querySelector('dialog[open]:not(#about)'))return; // never on top of something you are doing; the notice stays
+  if(document.querySelector('dialog[open]:not(#settings)'))return; // never on top of something you are doing; the notice stays
   const unsaved=dirty();
   const pick=await ask({title:'Version '+appReady+' is installed',
     text:'Vitruvian needs to close and open again to use it.'+(unsaved?' Your current loadout has unsaved changes.':''),
@@ -102,7 +103,7 @@ async function takeData(){
 }
 function afterStart(){
   takeData().catch(e=>say('Could not check for new game data: '+e.message));
-  checkApp().catch(()=>{}); // offline or GitHub busy: About shows the reason when asked
+  checkApp().catch(()=>{}); // offline or GitHub busy: Settings shows the reason when asked
 }
 setInterval(()=>{if(document.hidden)return;pullData();takeData().catch(()=>{})},4*3600*1000);
 // GitHub cannot call the app, so the app asks: one tiny request every 5 minutes, none while minimised.
