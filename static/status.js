@@ -42,8 +42,9 @@ const STATUS={
   rend:{max:10,dur:8,does:'When the enemy dies, it can drop Health and Energy orbs.',at:n=>20*n+'% Health orb, '+5*n+'% Energy orb',
     notes:['200% means two Health orbs for certain.']}
 };
-const ST_BASIC=['impact','puncture','slash','cold','electricity','heat','toxin','void','tau'];
-const ST_COMBINED=['corrosive','viral','radiation','magnetic','gas','blast','bind','marrow','rend'];
+// one order for the panel and the combinations window
+const ST_BASIC=['heat','cold','toxin','electricity','void','impact','slash','puncture','tau'];
+const ST_COMBINED=['corrosive','viral','radiation','gas','blast','magnetic','bind','rend','marrow'];
 const ST_WEAPONS=['Primary','Secondary','Melee','Arch-Gun','Arch-Melee','SentinelWeapons'];
 const cap1=s=>s[0].toUpperCase()+s.slice(1);
 const aMod=k=>(/^[aeiou]/.test(k)?'an ':'a ')+cap1(k)+' mod';
@@ -294,7 +295,7 @@ function paintSynth(){
   for(const e of body.querySelectorAll('.edge')){const {a,c}=e.dataset;e.classList.toggle('lit',PAIR[k]?c===k:a===k||PAIR[c].includes(k))}
   for(const m of body.querySelectorAll('.smap'))m.classList.toggle('quiet',!m.querySelector('.snode.sel'));
   if(!k){$('synthline').replaceChildren('Click an element to see what it makes');paintInspector();return}
-  const made=Object.keys(PAIR).filter(c=>PAIR[c].includes(k)), other=c=>PAIR[c].find(x=>x!==k), line=$('synthline');
+  const made=ST_COMBINED.filter(c=>PAIR[c].includes(k)), other=c=>PAIR[c].find(x=>x!==k), line=$('synthline');
   line.replaceChildren();
   const say_=(...parts)=>line.append(...parts.map(p=>typeof p==='string'?p:(()=>{const b=el('b',cap1(p.k));b.style.color=TYPE[p.k][0];return b})()));
   if(PAIR[k])say_({k:PAIR[k][0]},' + ',{k:PAIR[k][1]},' makes ',{k});
