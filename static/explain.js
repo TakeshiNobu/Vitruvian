@@ -61,35 +61,100 @@ function explain(node,name,key,text){
     if(x.classList.contains('fmark'))x.setAttribute('aria-label',x.title);x.removeAttribute('title')}
   const type=key.endsWith(' per hit')&&key.slice(0,-8);
   return popBeside(node,p=>{const head=el('b');if(TYPE[type]){const g=glyph(type);g.removeAttribute('title');head.append(g,' ')}head.append(name);
-    p.className='abpop statpop';p.replaceChildren(head,el('p',text),...notes.map(x=>el('small',x,'dim')),...(node.classList.contains('typerow')?[el('small',typePick===type?'Click to show every mod again':'Click to show only the mods that add '+(PAIR[type]?'it, '+madeFrom(type).replace(' + ',' or '):'it'),'cue')]:[]));},'#stats,#preview');
+    p.className='abpop statpop';p.replaceChildren(head,el('p',text),...notes.map(x=>el('small',x,'dim')),...(node.classList.contains('typerow')?[el('small',node.classList.contains('picked')?'Click to show every mod again':'Click to show only the mods that '+(PAIR[type]?'add it, '+madeFrom(type).replace(' + ',' or '):type?'add it':'change it'),'cue')]:[]));},'#stats,#preview');
 }
 for(const [id,name,key] of [['cap','Capacity','Capacity'],['statuslab','Statuses on target','Statuses on target'],['combolab','Combo','Combo']])explain($(id),name,key,HELP[key]);
 explain($('cond').parentElement,'Conditional bonuses','Conditional bonuses',HELP['Conditional bonuses']);
 
-// ---------- clicking a damage type ----------
-let typePick='';
+// ---------- which mods change a stat ----------
+// Read from the mods' own text: "+30% Critical Chance", "increases Critical Chance by 4%" and the like. Bonuses that need something first count too.
+const ANYTYPE='(?:Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau)', NOTTYPE='(?! (?:Status|Resistance|Range|Radius|Sling|Mode|Regen|Beam|and Fire|on Bullet))';
+const STATWORDS={
+  damage:'(?<!Critical Chance and )(?:(?:Melee|Direct|Rifle|Pistol|Shotgun|Sniper Rifle) )?Damage(?! (?:to|on Heavy|on Health|Reduction|Resistance|dealt|against|matching|during Bleedout))',
+  types:ANYTYPE+NOTTYPE, multi:'Multishot', cc:'(?:(?:Weak Point|Headshot|Primary Weapon) )?Critical Chance|Critical and Status Chance', cd:'Critical (?:Chance and )?Damage', rate:'(?:Fire Rate|(?:Melee )?Attack Speed|(?:Fire/)?Charge Rate)',
+  mag:'Magazine Capacity', reload:'Reload Speed', status:'(?:Final |Primary Weapon |Critical and )?Status Chance', accuracy:'Accuracy', punch:'(?:Projectile )?Punch Through', beam:'Beam Range',
+  range:'(?:Melee |Attack )?Range(?! \\()', slam:'Slam Attack Damage', heavy:'Melee Damage on Heavy Attack', slide:'(?:Slide Attack Damage|Critical Chance for Slide Attack)', wind:'Heavy Attack Wind Up Speed', keep:'Heavy Attack Efficiency',
+  combo:'(?:Melee )?Combo Duration', count:'(?:Additional )?Combo Count Chance', start:'Initial Combo', sdmg:'Status Damage', sdur:'Status Duration(?! on Self)',
+  hp:'(?:Max(?:imum)? )?Health(?! (?:Regen|per|on|Orb))', shield:'(?:Max )?Shield(?: Capacity|s)?(?! (?:Re|Gate))', armor:'(?:Max )?Armor', energy:'Energy Max', sprint:'Sprint Speed', fly:'Flight Speed', regen:'(?:Companion )?Health Regen',
+  ...Object.fromEntries(['Duration','Efficiency','Range','Strength'].map(x=>['ab'+x,'(?:personal )?Ability '+x]))};
+// a number that is worked out from others is changed by the mods for each of them, in this order
+const PERHIT=['damage','types'], PERSHOT=['damage','multi','cc','cd','types'];
+const STATPARTS={'Fire rate':['rate'],'Attack speed':['rate'],'Charge Time':['rate'],'Multishot':['multi'],'Magazine':['mag'],'Reload':['reload'],'Accuracy':['accuracy'],'Punch Through':['punch'],'Beam Range':['beam'],
+  'Critical chance':['cc'],'Critical multiplier':['cd'],'Status chance':['status'],'Status damage':['sdmg'],'Status duration':['sdur'],'Total x multishot':['damage','multi','types'],'Total per hit':PERHIT,
+  'Range':['range'],'Slam attack':['slam',...PERHIT],'Slide attack':['slide',...PERHIT],'Heavy attack, no crit':['heavy',...PERHIT],'Heavy slam attack':['heavy','slam',...PERHIT],'Wind Up':['wind'],'Heavy wind up speed':['wind'],'Heavy attack efficiency':['keep'],
+  'Combo duration':['combo'],'Combo count chance':['count'],'Combo multiplier':['start','count'],'Initial combo':['start'],
+  'Average damage per shot':PERSHOT,'Average damage per hit':['damage','cc','cd','types'],'Damage per full charge':PERSHOT,'Average DPS (hits only)':['damage','rate','cc','cd','types'],'Burst DPS':['damage','multi','rate','cc','cd','types'],'Sustained DPS':['damage','multi','rate','cc','cd','reload','mag','types'],
+  'Effective health':['hp','armor','shield'],'Health':['hp'],'Shields':['shield'],'Armor':['armor'],'Energy':['energy'],'Sprint speed':['sprint'],'Flight speed':['fly'],'Health regen':['regen'],'Recovery time':['back'],
+  ...Object.fromEntries(['Duration','Efficiency','Range','Strength'].map(x=>['Ability '+x,['ab'+x]]))};
+const partsFor=key=>/^Heavy attack at /.test(key)?['heavy',...PERHIT,'start','count']:/^Burst DPS vs /.test(key)?['vs '+key.slice(13)]:Object.hasOwn(STATPARTS,key)?STATPARTS[key]:null;
+const partTests=new Map();
+function partTest(p){
+  if(!partTests.has(p)){
+    const w=STATWORDS[p], n='[\\d.,]+(?:%|s|m)?', list=p==='back'?[/Recovery Time/i]:p.startsWith('vs ')?[new RegExp('x[\\d.]+ Damage to (?:the )?'+p.slice(3),'i')]:[
+      new RegExp('(?:^([+-])?|([+-]))'+n+' (?:[A-Z][\\w ]* and )?(?:'+w+')\\b','gm'),
+      new RegExp('\\b[Ii]ncreas(?:es?|ed|ing) (?:[A-Z][\\w ]* and )?(?:'+w+')\\b(?: and [\\w ]+?| for Companions)? by '),
+      new RegExp('\\b(?:'+w+')\\b(?: and [\\w ]+?)? (?:(?:is |are )?increased by|fluctuates between) ')];
+    if(p==='abStrength')list.push(/\b(?:grants?|gains?|more) [\d.]+% (?:more )?Ability Strength/);
+    if(p==='armor')list.push(/\bgrants? [\d.,]+ Armor/);
+    if(p==='shield')list.push(/x[\d.]+ Max Shield Capacity/);
+    partTests.set(p,list)}
+  return partTests.get(p);
+}
+// what a mod does to one part: 1 raises it, -1 only lowers it, 0 leaves it alone. Lines about enemies or another weapon are not about this stat
+function moves(m,p){
+  const text=statsAt(m,m.levelStats.length-1).join('\n').split('\n').filter(l=>!/^Enem(?:y|ies)\b|pickups give|\b(?:on|for) (?:(?:Primary|Secondary|Melee) Weapons?|Shotguns|Nikanas)$/.test(l.trim())).join('\n');let down=false;
+  for(const re of partTest(p)){if(!re.global){if(re.test(text))return 1;continue}
+    for(const x of text.matchAll(re)){if((x[1]||x[2])!=='-')return 1;down=true}}
+  return down?-1:0;
+}
+// mods that raise the stat first, in the order of its parts, then the ones that lower it. -1 when it does nothing to the stat
+function statRank(m,key){
+  let low=-1;for(const [i,p] of partsFor(key).entries()){const d=moves(m,p);if(d>0)return i;if(d<0&&low<0)low=100+i}
+  return low;
+}
+// a stat is only clickable when some mod for this item changes it. The answer is kept until the item or the game data changes
+let changeable={of:null,item:'',keys:new Map()};
+function canChange(key){
+  if(!partsFor(key))return false;
+  if(changeable.of!==MODS||changeable.item!==B.cat+B.item)changeable={of:MODS,item:B.cat+B.item,mods:MODS.filter(m=>!m.unreleased&&fits(m,'Mod')),keys:new Map()};
+  if(!changeable.keys.has(key))changeable.keys.set(key,changeable.mods.some(m=>statRank(m,key)>=0));
+  return changeable.keys.get(key);
+}
+
+// ---------- clicking a damage type or a stat ----------
+let typePick='', pickLabel=''; // a damage type, or the name of a stat
 const typeFamily=k=>[k,...(PAIR[k]||[])];
 // a mod adds a type when it raises it, turns other damage into it, or puts its status on the enemy. Less of it, on a riven, does not count
 const addsType=(m,k)=>{const T=cap1(k), text=statsAt(m,m.levelStats.length-1).join('\n');
   return new RegExp('\\+[\\d.]+% (?:\\w+ and )?'+T+'\\b(?! (?:Status|Resistance|Range|Radius|Sling|Mode|Regen|Beam|and Fire|on Bullet))|\\bappl(?:y|ies)\\s+(?:an?\\s+|\\+[\\d.]+\\s+)?'+T+'\\b|\\binflict \\+[\\d.]+\\s+'+T+' Status|\\bConverts? all [^\\n]* to '+T+' Damage','i').test(text)};
 // where a mod belongs in the list: the type itself first, then what it is made of. -1 when it has nothing to do with it
-const typeRank=m=>typeFamily(typePick).findIndex(k=>addsType(m,k));
-function pickType(k){
-  typePick=typePick===k?'':k;hidePop();$('search').value='';$('list').scrollLeft=0;
+const typeRank=m=>!TYPE[typePick]?statRank(m,typePick):typeFamily(typePick).findIndex(k=>addsType(m,k));
+// aura and exilus slots follow the pick when they have something for it; arcanes always show in full
+const pickWorks=kind=>!!typePick&&(kind==='Mod'||(kind!=='Arcane'&&MODS.some(m=>takes(m,kind)&&typeRank(m)>=0)));
+function pickType(k,label){
+  typePick=typePick===k&&!$('typechip').hidden?'':k;pickLabel=label||cap1(k);hidePop();$('search').value='';$('list').scrollLeft=0;
   if(coachChip){coachChip='';drawChips(coachNow)}
   if(typePick&&($('type').value||B.slots[sel].kind)!=='Mod'){ // these are normal mods, so an arcane or aura slot makes way for one
     $('type').value='';const free=B.slots.findIndex(s=>s.kind==='Mod'&&!s.id);sel=free>=0?free:B.slots.findIndex(s=>s.kind==='Mod');render()}
   else renderList();
 }
 // a row of the stats panel that can be clicked: a real button inside, so the keyboard reaches it too
-function typeRow(tr,k){
-  tr.classList.add('typerow');tr.dataset.k=k;tr.style.setProperty('--k',TYPE[k][0]);
-  const td=tr.cells[0], b=el('button',null,'typebtn');b.type='button';b.append(...td.childNodes);td.append(b);tr.onclick=()=>pickType(k);
+function typeRow(tr,k,label){
+  tr.classList.add('typerow');tr.dataset.k=k;tr.style.setProperty('--k',TYPE[k]?.[0]||'var(--gold)');
+  tr.onclick=()=>pickType(k,label);
+  if(!tr.cells){tr.tabIndex=0;tr.setAttribute('role','button');tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pickType(k,label)}};return} // one of the DPS boxes
+  const td=tr.cells[0], b=el('button',null,'typebtn');b.type='button';b.append(...td.childNodes);td.append(b);
+}
+// makes a stat clickable where there are mods to show: only on the mod screen, and only if one of them changes it
+function modRow(node,key,label){
+  if($('upgrade').hidden)return;
+  const type=key.endsWith(' per hit')&&key.slice(0,-8);
+  if(TYPE[type])typeRow(node,type);else if(canChange(key))typeRow(node,key,label);
 }
 function paintPick(on,count){
-  for(const tr of document.querySelectorAll('#out .typerow')){const mine=on&&tr.dataset.k===typePick;tr.classList.toggle('picked',mine);tr.querySelector('.typebtn').setAttribute('aria-pressed',mine)}
+  for(const tr of document.querySelectorAll('#out .typerow')){const mine=on&&tr.dataset.k===typePick;tr.classList.toggle('picked',mine);(tr.querySelector('.typebtn')||tr).setAttribute('aria-pressed',mine)}
   const box=$('typechip');box.hidden=!on;if(!on){box.replaceChildren();return}
-  const name=cap1(typePick), b=btn('',()=>pickType(typePick),'cchip on');b.append(...typeFamily(typePick).flatMap((k,i)=>[i===1?' (':i===2?' + ':'',glyph(k),i?'':' '+name]),PAIR[typePick]?') ':' ','\u2715');
+  const name=pickLabel, b=btn('',()=>pickType(typePick),'cchip on');b.append(...!TYPE[typePick]?[name+' ']:typeFamily(typePick).flatMap((k,i)=>[i===1?' (':i===2?' + ':'',glyph(k),i?'':' '+name]),PAIR[typePick]?') ':' ','\u2715');
   b.title='Show every mod again';b.setAttribute('aria-label','Only mods for '+name+'. Click to show every mod again');box.replaceChildren(b);
   if(!count)$('list').replaceChildren(el('p','Nothing left to add for '+[name,...(PAIR[typePick]||[]).map(cap1)].join(', ').replace(/, ([^,]*)$/,' or $1')+' here. Mods you already have on, or that the filters above hide, are not listed.','dim nomods'));
 }
