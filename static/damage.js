@@ -1,13 +1,21 @@
-// The numbers on primary, secondary and companion weapons: laid out like the game's own Arsenal panel, with damage per second under it, and the window that shows the math.
+// The numbers on every weapon: laid out like the game's own Arsenal panel, with damage per second under it, and the window that shows the math.
 // The game lists each damage type for one projectile, then multiplies the total by multishot. Its rounding is copied too; hover a number for the full one.
-let SHOTS={}; // per attack: projectiles and ammo a shot where they differ from the weapon, degrees of deviation while aiming, how many beams multishot mods count (step), and beam range as read off the game's own screen
+let SHOTS={}; // per attack: projectiles and ammo a shot where they differ from the weapon, degrees of deviation while aiming, how many beams multishot mods count (step), shots in a burst and the seconds between them (burst), and beam range as read off the game's own screen. The empty name holds the weapon's own magazine and reload
 function shotPrep(){
-  for(const c of ['Primary','Secondary','SentinelWeapons'])for(const it of D[c]){
+  const gunLike=['Primary','Secondary','SentinelWeapons','Arch-Gun'];
+  // where the data has no attack list at all, by the wiki
+  const corecracker=D.Secondary.find(x=>x.name==='Corecracker');
+  if(corecracker&&!corecracker.attacks?.length)corecracker.attacks=[['Normal Attack',{impact:400,puncture:75,slash:75},40,3.5,35,1.8333334],['Alt-Fire',{impact:25,puncture:25,slash:25},20,1.8,40,4.1667],['Alt-Fire Radial Attack',{impact:50,puncture:25,slash:25},20,1.8,40,4.1667]]
+    .map(([name,damage,crit_chance,crit_mult,status_chance,speed])=>({name,damage,crit_chance,crit_mult,status_chance,speed}));
+  for(const it of D.Primary)if(it.name==='Haalvu')for(const [i,n] of [33,34].entries())if(it.attacks?.[i]&&!Object.keys(it.attacks[i].damage||{}).length)it.attacks[i].damage={tau:n};
+  for(const it of D.Melee)if(it.name==='Shadow Clones'&&it.attacks?.[0]&&!Object.keys(it.attacks[0].damage||{}).length)it.attacks[0].damage={finisher:1500};
+  for(const c of gunLike)for(const it of D[c]){
     const own=Object.hasOwn(SHOTS,it.name)&&SHOTS[it.name];if(!own)continue;
-    for(const a of it.attacks||[]){const x=Object.hasOwn(own,a.name)&&own[a.name];if(x){a.ms??=x.ms;a.ammo=x.ammo;a.step=x.step;a.dev=x.dev;a.beam=x.beam}}
+    if(own['']){it.magazineSize=own[''].mag??it.magazineSize;it.reloadTime=own[''].rl??it.reloadTime} // the game's export has these wrong or not at all
+    for(const a of it.attacks||[]){const x=Object.hasOwn(own,a.name)&&own[a.name];if(x){a.ms??=x.ms;for(const k of ['ammo','step','dev','beam','burst'])a[k]=x[k]}}
   }
 }
-const gamePanel=b=>['Primary','Secondary','SentinelWeapons'].includes(b.cat);
+const gamePanel=b=>!isPet(b.cat)&&b.cat!=='Warframes';
 const upTo=(v,n)=>(+v).toLocaleString('en-US',{maximumFractionDigits:n});
 const pctOf=(v,n=1)=>upTo(v*100,n)+'%';
 // top to bottom as the game lists them, as far as screenshots of it show; the rest sit beside their own kind
@@ -31,6 +39,7 @@ function deviation(b,own){
 }
 // a percentage raises the range; an added length has not been seen on the game's screen yet, so it says nothing
 function beamRange(b,own){const all=always(b,'Beam Range');return all.some(x=>x[2]==='m')?null:own*(1+all.reduce((n,x)=>n+x[1],0)/100)}
+const WINDUP={Harmony:1.99};
 const mathOn=()=>{try{return localStorage.getItem('math')!=='off'}catch{return true}};
 
 function weaponTable(b,now,base,old){
@@ -40,11 +49,20 @@ function weaponTable(b,now,base,old){
     const tr=el('tr'), td=el('td',text), c_=base&&effect(key,r.get(key),base.get(key));if(c_)td.classList.add(c_);if(exact)td.title=exact;
     tr.append(typeof label==='string'?el('td',label):label,td);t.append(tr)};
   head('Primary'); // the primary fire: the game says so on every weapon
-  row('Attack speed','Attack speed',upTo(c.rate,3),c.rate+' a second');
+  row('Attack Speed','Attack speed',upTo(c.rate.toPrecision(3),3),c.rate+' a second');
   row('Fire Rate','Fire rate',upTo(c.rate,3),c.rate+' a second');
   row('Multishot','Multishot',upTo(m.ms,1),m.ms+' projectiles a shot');
   row('Magazine','Magazine',upTo(m.mag,0));
   row('Reload','Reload',upTo(m.rl,1)+'s',upTo(m.rl,3)+'s');
+  // melee, in the game's order. Wind Up is only shown where it was read off the game's own screen: it is not the number in the game's data
+  const swing=m.melee||{};
+  if(melee){
+    row('Range','Range',upTo(parseFloat(r.get('Range')),2)+'m');
+    row('Slam Attack','Slam attack',upTo(swing.slam,1),upTo(swing.slam,3)+', at the center of the slam');
+    row('Slide Attack','Slide attack',upTo(swing.slide,1),upTo(swing.slide,3)+' a hit');
+    row('Combo Duration','Combo duration',r.get('Combo duration'));
+    row('Follow Through','Follow through',r.get('Follow through'),'Damage left for each further enemy in the same swing');
+  }
   const fact=(k,v,tip)=>{const tr=el('tr'), td=el('td',v);if(tip)td.title=tip;tr.append(el('td',k),td);t.append(tr)}, dev=m.attack.dev===undefined?NaN:deviation(b,m.attack.dev), word=dev>=0&&accuracyWord(dev), beam=m.attack.beam&&beamRange(b,m.attack.beam);
   if(word)fact('Accuracy',word,upTo(dev,2)+' degrees of deviation while aiming');
   if(it.trigger&&!(b.attack>0))fact('Trigger',it.trigger.toUpperCase());
@@ -54,12 +72,19 @@ function weaponTable(b,now,base,old){
   row('Critical Damage','Critical multiplier',upTo(c.cm,1)+'x',upTo(c.cm,3)+'x');
   row(many?'Status / Projectile':'Status','Status chance',pctOf(c.sc),pctOf(c.sc,3));
   const talonOnly=k=>m.talon[k]&&Object.entries(PAIR).some(([mix,of])=>c.dmg[mix]&&of.includes(k)&&of.includes('tau'));
-  const typeCell=k=>{const td=statLabel(k+' per hit');if(talonOnly(k))td.append(el('small','Phoenix Talons','tag'));return td};
+  const typeCell=k=>{const td=TYPE[k]?statLabel(k+' per hit'):el('td',cap1(k));if(talonOnly(k))td.append(el('small','Phoenix Talons','tag'));return td};
   for(const k of byGame(c.dmg))row(typeCell(k),k+' per hit',upTo(c.dmg[k],1),c.dmg[k]+(melee?' a hit':' a projectile'));
   const power=frameStrength(b), tags=[!melee&&m.ms>1&&'x '+upTo(m.ms,2)+' multishot',power&&upTo(power,1)+'% Strength'].filter(Boolean).join(', ');
   used.add('Total per hit');
   if(melee){used.delete('Total per hit');row(tags?basis('Total',tags):'Total','Total per hit',upTo(c.hit,1),String(c.hit))}
   else row(tags?basis('Total',tags):'Total','Total x multishot',upTo(c.hit*m.ms,1),upTo(c.hit,3)+' a projectile x '+m.ms+' multishot = '+c.hit*m.ms);
+  if(swing.heavy){
+    head('Heavy Attack');
+    row('Damage','Heavy attack, no crit',upTo(swing.heavy,1),upTo(swing.heavy,3)+' at 1x combo');
+    row('Slam Attack','Heavy slam attack',upTo(swing.heavySlam,1),upTo(swing.heavySlam,3)+' at 1x combo, at the center of the slam');
+    if(WINDUP[b.item]&&!c.t['Heavy Attack Wind Up Speed'])fact('Wind Up',upTo(WINDUP[b.item],2)+'s');
+    const at=[...r.keys()].find(k=>k.startsWith('Heavy attack at '));if(at)row(basis('Damage',at.slice(16)),at,upTo(r.get(at),0));
+  }
   // damage per second: not on the game's screen, so it is kept apart and every number says what it includes
   const strip=el('div',null,'dps'), cell=(name,key,v,tag)=>{if(!r.has(key))return;used.add(key);const d=el('div'), was=old&&old.r.find(x=>x[0]===key)?.[1];
     d.append(el('small',name),el('b',upTo(v,v<1000&&!/DPS/.test(key)?1:0)),el('small',tag,'tag'));d.title=upTo(v,3);
@@ -69,7 +94,8 @@ function weaponTable(b,now,base,old){
   cell(melee?'DPS':'Burst DPS',melee?'Average DPS (hits only)':'Burst DPS',m.burst,melee?'hits only':m.charge?'charging included':'trigger held');
   cell('Sustained DPS','Sustained DPS',m.sustained,'reloads included');
   if(m.form&&r.has('Damage per full charge')){used.add('Rounds per full charge');cell('Full charge','Damage per full charge',m.shot*m.attack.charge,m.attack.charge+' rounds')}
-  const more=el('table'), out=el('div',null,'gunstats');
+  const more=el('table'), out=el('div',null,'gunstats'+(melee?' swing':''));
+  if($('upgrade').hidden)used.add('Combo multiplier'); // the Arsenal screen has no box to change it
   for(const [k,v] of now.r)if(!used.has(k)){const tr=el('tr');tr.append(statLabel(k),el('td',typeof v==='number'?upTo(v,1):v));more.append(tr)}
   out.append(t);
   if($('cond').checked&&!b.bare)out.append(el('p','Conditional bonuses are on, so this reads higher than the game\'s Arsenal.','dim gnote'));
@@ -85,8 +111,10 @@ const MATHGROUPS=[['Base damage','Raises everything the weapon deals',['Damage',
   ['Elements and physical','A share of the weapon\'s own damage, added on top',['Heat','Cold','Electricity','Toxin','Blast','Radiation','Gas','Magnetic','Viral','Corrosive','Void','Impact','Puncture','Slash','Tau Damage']],
   ['Critical','How often a hit crits, and how hard',['Critical Chance','Critical Damage']],
   ['Status','How often it causes a status. Does not raise these hits',['Status Chance','Status Damage','Status Duration']],
-  ['Shots','How many projectiles, how fast, how long',['Multishot','Fire Rate','Magazine Capacity','Reload Speed']]];
-const flatText=x=>x.k==='Critical Damage'?signedNum(x.v)+'x after mods':signedNum(x.v)+'% '+x.k.toLowerCase().replace(' after mods','')+', after mods';
+  ['Shots','How many projectiles, how fast, how long',['Multishot','Fire Rate','Charge Rate','Magazine Capacity','Reload Speed']],
+  ['Heavy, slam and reach','Does not raise normal hits',['Melee Damage on Heavy Attack','Slam Attack Damage','Heavy Attack Wind Up Speed','Heavy Attack Efficiency','Reach','Combo Duration','Initial Combo']]];
+const PLAIN={Reach:'m range','Combo Duration':'s combo duration','Initial Combo':' initial combo'}; // not percentages
+const flatText=x=>x.k==='Magazine Capacity'?signedNum(x.v)+' rounds, after mods':x.k==='Critical Damage'?signedNum(x.v)+'x after mods':signedNum(x.v)+'% '+x.k.toLowerCase().replace(' after mods','')+', after mods';
 const signedNum=v=>(v>0?'+':'')+upTo(v,2);
 // "own x (1 + mods)", and whatever is added after the mods
 function modded(own,pct,final,show){
@@ -94,6 +122,8 @@ function modded(own,pct,final,show){
   return show(own)+(pct?' x (1 '+(pct<0?'- ':'+ ')+upTo(Math.abs(pct),2)+'%)':'')+(Math.abs(rest)>1e-6?(rest>0?' + ':' - ')+show(Math.abs(rest))+' after mods':'');
 }
 const speedup=(c,m)=>m.attack.charge_time/m.charge;
+// how the shots of one trigger pull are spread over time
+const paceText=(c,m)=>{const n=m.attack.burst?.[0]||1;return upTo(n,0)+' / ('+[m.charge&&upTo(m.charge,3)+'s charge',upTo(1/c.rate,3)+'s between '+(n>1?'bursts':'shots'),m.gap&&upTo(m.gap,3)+'s inside the burst'].filter(Boolean).join(' + ')+')'};
 function mathSteps(b,c){
   const m=c.math, melee=isMelee(b), t=k=>c.t[k]||0, mult=c.scale*c.again, own=m.own, x2=v=>upTo(v,2)+'x', one=melee?'hit':'projectile', out=[];
   const add=(title,...rows)=>out.push([title,rows.filter(Boolean)]);
@@ -112,13 +142,19 @@ function mathSteps(b,c){
     ['Status chance',pctOf(c.sc,2),modded(own.sc,t('Status Chance'),c.sc,v=>pctOf(v,2))]);
   const speed=own.rate*(1+t('Fire Rate')/100);
   add('Speed',
-    !melee&&['Multishot',upTo(m.ms,3),m.attack.step&&t('Multishot')?upTo(own.ms,2)+' + '+m.attack.step+' x '+upTo(t('Multishot'),2)+'%, as mods count one beam fewer here':modded(own.ms,t('Multishot'),m.ms,v=>upTo(v,2))],
+    !melee&&['Multishot',upTo(m.ms,3),c.t.fixedShots?upTo(own.ms,2)+', a mod here says multishot cannot change':m.attack.step&&t('Multishot')?upTo(own.ms,2)+' + '+m.attack.step+' x '+upTo(t('Multishot'),2)+'%, as mods count one beam fewer here':modded(own.ms,t('Multishot'),m.ms,v=>upTo(v,2))],
     [melee?'Attack speed':'Fire rate',upTo(c.rate,3)+' a second',Math.abs(speed-c.rate)<1e-6?modded(own.rate,t('Fire Rate'),c.rate,v=>upTo(v,3)):'held at the lowest rate counted'],
     m.charge&&['Charge time',upTo(m.charge,3)+'s',upTo(m.attack.charge_time,2)+'s'+(speedup(c,m)!==1?' / '+upTo(speedup(c,m),3)+' fire rate':'')],
-    m.charge&&['Shots a second, charging included',upTo(m.pace,3),'1 / ('+upTo(m.charge,3)+'s charge + '+upTo(1/c.rate,3)+'s between shots)'],
-    m.mag&&['Magazine',upTo(m.mag,0),upTo(own.mag,0)+(t('Magazine Capacity')?' x (1 '+(t('Magazine Capacity')<0?'- ':'+ ')+upTo(Math.abs(t('Magazine Capacity')),2)+'%), rounded':'')],
+    (m.charge||m.attack.burst)&&['Shots a second'+(m.charge?', charging included':', '+m.attack.burst[0]+' to a burst'),upTo(m.pace,3),paceText(c,m)],
+    m.mag&&['Magazine',upTo(m.mag,0),upTo(own.mag,0)+(t('Magazine Capacity')?' x (1 '+(t('Magazine Capacity')<0?'- ':'+ ')+upTo(Math.abs(t('Magazine Capacity')),2)+'%), rounded':'')+(t('Magazine Capacity flat')?' + '+upTo(t('Magazine Capacity flat'),0):'')],
     m.shots&&m.shots!==m.mag&&['Shots in a magazine',upTo(m.shots,0),upTo(m.mag,0)+' ammo / '+m.attack.ammo+' ammo a shot'+(m.attack.ammo<1?', so it fires longer before each reload':'')],
     m.mag&&['Reload',upTo(m.rl,3)+'s',upTo(own.rl,2)+'s'+(t('Reload Speed')?' / (1 '+(t('Reload Speed')<0?'- ':'+ ')+upTo(Math.abs(t('Reload Speed')),2)+'%)':'')]);
+  if(m.melee&&Object.keys(m.melee).length>1){const s=m.melee, x=v=>upTo(v/c.hit,3)+' x '+upTo(c.hit,2)+', the total of one hit';
+    add('Slide, slam and heavy',
+      s.slide&&['Slide attack',upTo(s.slide,1),x(s.slide)],
+      s.slam&&['Slam attack',upTo(s.slam,1),'Counts as Impact, so only elements, Tau and Impact mods add to it'+(t('Slam Attack Damage')||slamSet(b)?', x '+upTo(1+t('Slam Attack Damage')/100+slamSet(b),2)+' slam damage':'')],
+      s.heavy&&['Heavy attack, 1x combo',upTo(s.heavy,1),upTo(s.times,3)+' x '+upTo(c.hit,2)+(s.big?' x '+upTo(s.bigger,3)+', as +'+upTo(s.big,1)+'% on heavy attacks adds with damage mods':'')],
+      s.heavySlam&&['Heavy slam attack, 1x combo',upTo(s.heavySlam,1),'Counts as Blast, so physical mods do not add to it'])}
   const total=c.hit*m.ms, avg=m.shot/total, perks=m.extra||m.attrition;
   add('Put together',
     !melee&&['Total, as the game\'s Arsenal shows it',upTo(total,2),upTo(c.hit,2)+' a projectile x '+upTo(m.ms,3)+' multishot'],
@@ -132,6 +168,8 @@ function mathNotes(b,now){
   if(exItem(b.cat,b.item)&&['Ironbride','Arquebex'].includes(plain(b.item)))out.push('This weapon goes by your Necramech\'s Ability Strength, which is not added.');
   if(frameStrength(b)&&modText(build('frame'),'Precision Intensify'))out.push('Precision Intensify raises this weapon in a mission. It is left out here, as in the game\'s Arsenal.');
   if(plain(b.item)==='Regulators')out.push('Peacemaker\'s damage bonus that builds while you shoot is not in these numbers. It never needs to reload, so there is no Sustained DPS.');
+  if(now.calc?.math.melee&&itemOf(b).windUp)out.push('Wind Up: the game shows a different time than its own data gives, and the rule is not known yet, so it is left out'+(WINDUP[b.item]?' once a mod changes it':'')+'.');
+  if(isMelee(b)&&b.cat!=='SentinelWeapons')out.push('Each move of a stance combo hits for its own multiplier. DPS here is plain hits at attack speed.');
   out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers.',...now.skipped);
   return out;
 }
@@ -146,7 +184,7 @@ function openMath(b){
   for(const [title,what,keys] of MATHGROUPS){
     const same=new Map();for(const x of c.sources)if(keys.includes(x.k)&&x.v&&(x.flat||x.k in c.t)){const id=x.from+'|'+x.k+'|'+!!x.flat, was=same.get(id);was?was.v+=x.v:same.set(id,{...x})}
     if(!same.size)continue;
-    left.append(el('h4',title),el('small',what,'dim'),...[...same.values()].map(x=>line(x.from,x.flat?flatText(x):signedNum(x.v)+'% '+x.k.toLowerCase())));
+    left.append(el('h4',title),el('small',what,'dim'),...[...same.values()].map(x=>line(x.from,x.flat?flatText(x):signedNum(x.v)+(PLAIN[x.k]||'% '+x.k.toLowerCase()))));
   }
   if(!left.querySelector('.mline'))left.append(el('p','Nothing yet. These are the weapon\'s own numbers.','dim'));
   left.append(el('h4','Not in these numbers'),...mathNotes(b,now).map(x=>el('p',x,'dim')));

@@ -1,5 +1,7 @@
 # Vitruvian - A Warframe Companion
 
+**Beta.** Everything works and it updates itself, but some numbers may still differ from the game. If you find one, open an issue with a screenshot of the game's stats panel.
+
 A local Windows app for Warframe: arsenal builds, codex, live world info and a star chart and more.
 
 Created by Claude. Directed by me for friends and me. Use it if you find it interesting. Don't complain to me that it was built with AI, I don't care.

@@ -48,6 +48,9 @@ function evoEffects(b,skip=()=>{}){
 }
 const evoCountsStatuses=b=>evoPicks(b).some(p=>p[1].some(l=>(l[1]||[]).some(f=>f[3]?.st||f[3]?.few)));
 
+// reach and wind-up from perks: they do not change damage
+const evoInfo=(b,k,form)=>[...(form?evoData(b)?.t[0]||[]:[]),...evoPicks(b)].flatMap(p=>p[1]).flatMap(l=>l[1]||[]).filter(f=>f[0]==='i'&&f[1]===k).reduce((s,f)=>s+f[2],0);
+
 function evoMods(b,t,skipped,sources,elements){
   for(const {from,kind,key,v} of evoEffects(b,x=>skipped.push(x)))if(kind==='m'&&v){
     t[key]=(t[key]||0)+v;sources.push({from,k:key,v});
@@ -229,10 +232,8 @@ function evoStats(){
     const tr=el('tr');tr.append(/ per hit$/.test(k)&&TYPE[k.slice(0,-8)]?statLabel(k):el('td',label),...cols.map(([x,y])=>cell(k,x.get(k),y.get(k))));t.append(tr)};
   const table=heads=>{const t=el('table'), h=el('tr');h.append(...heads.map(x=>el('th',x)));t.append(h);P.append(t);return t};
   const own=all[b.attack||0]&&!all[b.attack||0].form?b.attack||0:0, main=[own,...forms.slice(0,1)], formName=i=>all[i].name.replace(/^Auto Radial Attack$/,'Incarnon Form blast');
-  // reach and wind-up are not part of the damage numbers, so they are added up here
-  const sum=(x,k,form)=>[...(form?w.t[0]:[]),...evoPicks(x)].flatMap(p=>p[1]).flatMap(l=>l[1]||[]).filter(f=>f[0]==='i'&&f[1]===k).reduce((s,f)=>s+f[2],0);
   const stats=(x,i)=>{const m=new Map(at(x,i).r);if(m.get('Multishot')==='1.00')m.delete('Multishot');
-    if(b.cat==='Melee'){if(it.range)m.set('Range',(it.range+sum(x,'range',all[i].form)).toFixed(1)+'m');if(it.windUp)m.set('Wind-up',(it.windUp/(1+sum(x,'windUp',all[i].form)/100)).toFixed(2)+'s')}
+    if(b.cat==='Melee'){if(it.range)m.set('Range',(it.range+evoInfo(x,'range',all[i].form)).toFixed(1)+'m');if(it.windUp)m.set('Wind-up',(it.windUp/(1+evoInfo(x,'windUp',all[i].form)/100)).toFixed(2)+'s')}
     return m};
   const pairs=(list,mods)=>list.map(i=>mods?[new Map(at(from,i,1).r),new Map(at(to,i,1).r)]:[stats(from,i),stats(to,i)]);
   const damage=(t,cols)=>{for(const k of new Set(cols.flat().flatMap(m=>[...m.keys()])))if(/ per hit$/.test(k)&&TYPE[k.slice(0,-8)])row(t,k,cols);row(t,cols.flat().some(m=>m.has('Total x multishot'))?'Total x multishot':'Total per hit',cols,'Total')};

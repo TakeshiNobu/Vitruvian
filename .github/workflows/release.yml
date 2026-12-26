@@ -33,4 +33,4 @@ jobs:
           if gh release view "$version" >/dev/null 2>&1; then echo "$version already released"; exit 0; fi
           cd target/release
           sha256sum vitruvian.exe > vitruvian.exe.sha256
-          gh release create "$version" vitruvian.exe vitruvian.exe.sha256 --target "$GITHUB_SHA" --title "Vitruvian $version" --notes-file "../../release-notes/${version#v}.md"
+          gh release create "$version" vitruvian.exe vitruvian.exe.sha256 --target "$GITHUB_SHA" --title "Vitruvian $version (Beta)" --notes-file "../../release-notes/${version#v}.md"

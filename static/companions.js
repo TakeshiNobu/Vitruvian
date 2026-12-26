@@ -140,7 +140,7 @@ const primaryCalc=key=>linked('primary '+key,()=>{const b=build('primary');if(!b
   return results({...b,alone:true,attack:key==='cc'&&attackOf(b,itemOf(b)).form?0:b.attack})?.calc});
 const petCrit=(i,w)=>linked('crit '+i,()=>results(w)?.calc?.cc||0);
 const petShields=(i,pet)=>linked('shields '+i,()=>rowOf(results(pet),'Shields'));
-const auraPower=()=>{const t=modText(build('frame'),'Coaction Drift');return t?(1+firstNum(t,/benefits \+([\d.]+)%/)/100)*(1+firstNum(t,/additional \+([\d.]+)%/)/100):1};
+const auraPower=()=>drift(build('frame'));
 const pts=v=>+v.toFixed(1)+'%';
 
 // Everything companions add to this item, and for a companion weapon everything the rest of the loadout adds to it.
