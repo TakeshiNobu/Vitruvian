@@ -1,6 +1,7 @@
 //! Vitruvian core, a local Warframe companion. Never reads, launches or modifies the game.
 pub mod codex;
 mod news;
+mod ocr;
 mod update;
 pub mod world;
 
@@ -19,6 +20,7 @@ const SOURCE: &str = "https://registry.npmjs.org/@wfcd/items/latest"; // communi
 const FILES: [&str; 11] = ["Warframes", "Primary", "Secondary", "Melee", "Arch-Gun", "Arch-Melee", "SentinelWeapons", "Sentinels", "Pets", "Mods", "Arcanes"];
 const SHOP: [&str; 4] = ["Skins", "Glyphs", "Sigils", "Quests"]; // read once per update for Baro's pictures, not kept
 const LIVE: &str = "https://api.warframestat.us/pc?language=en";
+pub const SHOT_LIMIT: usize = 80_000_000; // a pasted screenshot; everything else the page sends is small
 const DROP: [&str; 2] = ["patchlogs", "description_long"]; // never stored
 const SLIM: [&str; 3] = ["drops", "components", "introduced"]; // not needed by the arsenal screens
 
@@ -252,11 +254,12 @@ impl Store {
     }
 
     fn post(&self, path: &str, body: &[u8]) -> Res<Value> {
-        if body.len() > 1_000_000 { return Err("too large".into()); }
+        if body.len() > if path == "/api/readshot" { SHOT_LIMIT } else { 1_000_000 } { return Err("too large".into()); }
         let mut body: Value = if body.is_empty() { json!({}) } else { serde_json::from_slice(body)? };
         let builds = self.root.join("builds");
         match path {
             "/api/update" => self.update(body["force"].as_bool().unwrap_or(false)),
+            "/api/readshot" => ocr::read(&base64::engine::general_purpose::STANDARD.decode(codex::text(&body, "png"))?),
             "/api/seen" => codex::seen(self, &body),
             "/api/appcheck" => self.app_check(),
             "/api/appupdate" => self.app_install(),
