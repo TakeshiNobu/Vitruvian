@@ -238,7 +238,8 @@ function results(build){
     if(y)add(COMBO[[x[0],y[0]].sort().join('+')],x[1]+y[1]);else add(x[0],x[1]);}
   for(const k of ['Blast','Radiation','Gas','Magnetic','Viral','Corrosive'])if(t[k])add(k.toLowerCase(),base*p(k));
   for(const k in link.apart)add(k,base*link.apart[k]/100); // never combines
-  const talons=L.focus==='Madurai'&&!build.bare&&['Primary','Secondary','Melee'].includes(build.cat);
+  // the game's own Arsenal leaves Phoenix Talons out, so it waits for "Conditional bonuses" like everything else the panel does not show
+  const madurai=L.focus==='Madurai'&&!build.bare&&['Primary','Secondary','Melee'].includes(build.cat), talons=madurai&&$('cond').checked, talon={};
   const ips=['impact','puncture','slash'].filter(k=>dmg[k]>0).map(k=>[k,dmg[k]]), ipsTotal=ips.reduce((n,[,v])=>n+v,0);
   // Tau pairs with a physical MOD: Impact = Bind, Puncture = Marrow, Slash = Rend
   if(t['Tau Damage']){
@@ -246,16 +247,17 @@ function results(build){
     if(with_){const k=with_.toLowerCase();add({impact:'bind',puncture:'marrow',slash:'rend'}[k],dmg[k]+tau);delete dmg[k]}
     else add('tau',tau);
   }
-  if(talons)for(const [k,v] of ips)add(k,base*.3*v/ipsTotal); // Phoenix Talons: added after physical mods, never joins Bind
+  if(madurai&&!talons&&ips.length)skipped.push('Phoenix Talons (Madurai): +30% physical damage. The game\'s Arsenal leaves it out (turn on Conditional bonuses to count it)');
+  if(talons)for(const [k,v] of ips)add(k,talon[k]=base*.3*v/ipsTotal); // Phoenix Talons: added after physical mods, never joins Bind
   for(const k in dmg)dmg[k]*=scale*link.again;
   const hit=Object.values(dmg).reduce((s,v)=>s+v,0);
-  const crit=evoCrit(evo,a,pellets,p), cc=crit.cc+link.cc, cm=crit.cm+link.cm, sc=crit.sc+link.sc, ms=(pellets+evo.ms)*(1+p('Multishot'));
+  const crit=evoCrit(evo,a,pellets,p), cc=crit.cc+link.cc, cm=crit.cm+link.cm, sc=crit.sc+link.sc, ms=pellets+evo.ms+(a.step||pellets+evo.ms)*p('Multishot'); // Phantasma and Phage: mods raise all beams but one
   const rate=Math.max(.05,(a.speed||it.fireRate||1)*(1+p('Fire Rate'))*evo.speed);
   // damage-only perks: a chance at far more damage when a hit does not crit, and extra projectiles that hit harder
   const extra=evo.extra+(base?evo.extraFlat/(base*scale*link.again):0), shot=hit*(ms+Math.max(0,ms-pellets)*extra)*(1+cc*(cm-1)+Math.max(0,1-cc)*evo.attrition), melee=isMelee(build);
   // a charged attack waits for its charge before every shot, and fire rate shortens that too
   const charge=(a.charge_time||0)/Math.max(.05,(1+p('Fire Rate'))*evo.speed), pace=charge?1/(charge+1/rate):rate;
-  const math={shot,burst:shot*pace,pace,charge,ms,pellets,raw,order,base,own:{cc:crit.cc0,cm:crit.cm0,sc:crit.sc0,rate:(a.speed||it.fireRate||1)*evo.speed,ms:pellets+evo.ms},attack:a,power:power&&!adds?power:0,form:!!a.form,extra,attrition:evo.attrition}; // never rounded
+  const math={talon,shot,burst:shot*pace,pace,charge,ms,pellets,raw,order,base,own:{cc:crit.cc0,cm:crit.cm0,sc:crit.sc0,rate:(a.speed||it.fireRate||1)*evo.speed,ms:pellets+evo.ms},attack:a,power:power&&!adds?power:0,form:!!a.form,extra,attrition:evo.attrition}; // never rounded
   r.push([melee?'Average DPS (hits only)':'Burst DPS',Math.round(math.burst),1]);
   if(a.form){if(a.charge)r.push(['Rounds per full charge',a.charge],['Damage per full charge',Math.round(shot*a.charge)])} // mods and reloading do not touch the form's own rounds
   else if(!melee&&it.magazineSize){Object.assign(math.own,{mag:it.magazineSize+evo.mag,rl:it.reloadTime||0});
@@ -649,7 +651,7 @@ function renderReactor(){
 }
 // passives that reach the warframe or its weapons; values from the Warframe wiki, max rank
 const FOCUS={
-  Madurai:[['Phoenix Talons','+30% physical damage on weapons',true],['Power Transfer','+50% casting speed for 20s after transferring back']],
+  Madurai:[['Phoenix Talons','+30% physical damage on weapons','counted with Conditional bonuses on'],['Power Transfer','+50% casting speed for 20s after transferring back']],
   Vazarin:[['Mending Unity','+25m affinity range'],['Mending Soul','First 4 revives are instant, later ones 100% faster']],
   Naramon:[['Power Spike','Melee combo drains 5 at a time instead of resetting'],['Affinity Spike','+45% melee affinity']],
   Unairu:[['Stone Skin','+200 armor',true]],
@@ -658,7 +660,7 @@ function renderFocus(){
   const pickf=el('select'), list=el('div');
   pickf.append(new Option('None',''),...Object.keys(FOCUS).map(k=>new Option(k,k)));pickf.value=FOCUS[L.focus]?L.focus:'';
   pickf.onchange=()=>{L.focus=pickf.value;renderFocus();renderStats()};
-  for(const [n,text,counted] of FOCUS[L.focus]||[]){const p=el('p');p.append(el('b',n),' '+text,el('small',counted?'counted in stats':'not a stat, not counted',counted?'good':'dim'));list.append(p)}
+  for(const [n,text,counted] of FOCUS[L.focus]||[]){const p=el('p');p.append(el('b',n),' '+text,el('small',counted===true?'counted in stats':counted||'not a stat, not counted',counted?'good':'dim'));list.append(p)}
   $('focus').replaceChildren(el('h3','Focus school'),pickf,list);
 }
 function render(){
