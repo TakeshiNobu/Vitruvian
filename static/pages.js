@@ -75,8 +75,6 @@ function renderLive(){
   const open=[...body.querySelectorAll('details[open]')].map(x=>x.dataset.k);
   const cyc=(name,raw,key)=>{const c=roll(raw,CYCLES[key]);return c&&c.state?line(name,c.state[0].toUpperCase()+c.state.slice(1)+(c.estimated?' (estimated)':''),c.expiry):null};
   const worlds=[cyc('Plains of Eidolon',d.cetusCycle,'cetus'),cyc('Orb Vallis',d.vallisCycle,'vallis'),cyc('Cambion Drift',d.cambionCycle,'cambion'),cyc('Earth',d.cetusCycle,'earth'),cyc('Zariman',d.zarimanCycle,'zariman'),cyc('Duviri',d.duviriCycle,'duviri')].filter(Boolean);
-  const t=trader(d), baro=!t?[none('No trader information')]:here(t)?[line((t.character||'Void Trader')+' is here',t.location,t.expiry),...(list(t.inventory).length?[more('baro','His stock ('+t.inventory.length+')',t.inventory.map(i=>line(i.item,[i.ducats&&i.ducats+' ducats',i.credits&&i.credits.toLocaleString()+' credits'].filter(Boolean).join(', '))),open)]:[])]
-    :[line((t.character||'Void Trader')+' arrives',t.location,t.activation)];
   const alerts=list(d.alerts).filter(a=>when(a.expiry)>Date.now()).map(a=>line(rewardText(a.mission?.reward)||'Alert',[a.mission?.type,a.mission?.node,a.mission?.faction].filter(Boolean).join(', '),a.expiry));
   const so=d.sortie, ah=d.archonHunt;
   const sortie=so?.variants?[line(so.boss+' ('+so.faction+')','Resets in',so.expiry),...so.variants.map((v,i)=>line((i+1)+'. '+v.missionType+', '+v.node,v.modifier))]:[none('No sortie information')];
@@ -87,13 +85,67 @@ function renderLive(){
   const bounties=list(d.syndicateMissions).filter(s=>list(s.jobs).length&&when(s.expiry)>Date.now()).map(s=>{
     const b=box(s.syndicate+' bounties',line('New set in','',s.expiry));
     s.jobs.forEach((j,i)=>b.append(more(s.syndicate+i,(j.type||'Bounty')+' · level '+list(j.enemyLevels).join('-')+(j.standingStages?' · '+j.standingStages.reduce((a,x)=>a+x,0)+' standing':''),list(j.rewardPool).map(x=>el('div',x)),open)));return b});
-  body.replaceChildren(box('Open worlds',...(worlds.length?worlds:[none('No timers')])),box('Void trader',...baro),box('Alerts',...(alerts.length?alerts:[none('No alerts right now')])),
+  body.replaceChildren(baroSection(trader(d)),box('Open worlds',...(worlds.length?worlds:[none('No timers')])),box('Alerts',...(alerts.length?alerts:[none('No alerts right now')])),
     box('Sortie',...sortie),box('Archon hunt',...archon),box('Invasions',...(list(d.invasions).length?d.invasions.map(i=>line(i.node,[i.attacker,i.defender].filter(x=>x?.reward).map(x=>x.faction+': '+x.reward).join('  |  '))):[none('None listed')])),
     ...(d.nightwave?.acts?[box('Nightwave',...d.nightwave.acts.map(a=>line(a.title,a.daily?'Daily':'Weekly',a.expiry)))]:[]),
     ...(list(d.dailyDeals).length?[box("Darvo's deal",...d.dailyDeals.map(x=>line(x.item,x.price+' platinum (was '+x.was+'), '+x.left+' left',x.expiry)))]:[]),
     box('Void fissures',tabs,...(fis.length?fis:[none(list(d.fissures).length&&!all.length?'The data source is running behind: every fissure it sent has already ended'+(d.timestamp?' (its data is from '+new Date(d.timestamp).toLocaleString()+')':'')+'.':'None open')])),...bounties);
 }
 function more(key,title,kids,open){const d=el('details');d.dataset.k=key;d.open=open.includes(key);d.append(el('summary',title),...kids);return d}
+
+// ---------- Baro Ki'Teer ----------
+const BAROGROUPS=['Mods','Arcanes','Weapons','Relics','Cosmetics','Decorations','Other'];
+const BAROPIC='https://wiki.warframe.com/images/thumb/TennoCon2020BaroCropped.png/300px-TennoCon2020BaroCropped.png?9ac92';
+let baroTab='All', baroSig='', baroNode=null;
+const baroOpen=()=>{try{return localStorage.getItem('barostock')!=='off'}catch{return true}};
+const amount=n=>(n||0).toLocaleString('en-US');
+// The section is kept between refreshes, so 70 pictures are not drawn again every two minutes.
+function baroSection(t){
+  const in_=here(t), sig=JSON.stringify([t,in_,baroTab,baroOpen()]);
+  if(baroNode&&sig===baroSig)return baroNode;
+  baroSig=sig;
+  const s=el('section',null,'panel baro'), head=el('div',null,'barohead'), text=el('div',null,'barotext');
+  s.setAttribute('aria-label',"Baro Ki'Teer, the Void Trader");const who=el('div',null,'barowho');who.append(pic({art:BAROPIC},'baroface'),text);head.append(who);s.append(head);
+  text.append(el('h2',t?.character||"Baro Ki'Teer"));
+  if(!t){text.append(el('p','No trader information right now','dim'));return baroNode=s}
+  // "Kronia Relay (Saturn)" is the relay and its planet
+  const [,relay,planet]=/^(.*?)(?: \((.+)\))?$/.exec(t.location||''), r=REGIONS.find(x=>x[0]===planet);
+  text.append(el('p',in_?'The Void Trader is here':'The Void Trader is away','dim'));
+  const place=el('div',null,'baroplace');
+  if(r){const disc=el('span',null,'planet '+r[6]);disc.append(el('i'));place.append(disc)}
+  const where=el('div');where.append(el('small',in_?'Trading at':'Next stop'),el('b',relay||'Not announced yet'));if(planet)where.append(el('span',planet));
+  place.append(where);
+  const at=in_?t.expiry:t.activation, clock=el('div',null,'baroclock'), d=new Date(at||NaN);
+  clock.append(el('small',in_?'Leaves in':'Arrives in'),timer(at));
+  if(!isNaN(d))clock.append(el('span',d.toLocaleString([],{weekday:'long',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})));
+  head.append(place,clock);
+  const stock=in_?list(t.inventory):[];
+  if(!in_)s.append(el('p','His stock shows here, with pictures and prices, once he arrives.','dim'));
+  else if(!stock.length)s.append(el('p','His stock has not been sent yet.','dim'));
+  else{
+    const redraw=()=>{baroSig='';renderLive()}, group=i=>i.group||'Other', groups=BAROGROUPS.filter(g=>stock.some(i=>group(i)===g));
+    if(!groups.includes(baroTab))baroTab='All';
+    const bar=el('div',null,'fistabs barobar'), open=baroOpen();
+    if(open)for(const g of ['All',...groups]){const n=g==='All'?stock.length:stock.filter(i=>group(i)===g).length, b=btn(g+' ('+n+')',()=>{baroTab=g;redraw()},g===baroTab?'on':'');b.setAttribute('aria-pressed',g===baroTab);bar.append(b)}
+    const hide=btn(open?'Hide stock':'Show his stock ('+stock.length+')',()=>{try{localStorage.setItem('barostock',open?'off':'on')}catch{}redraw()},'barohide');
+    hide.setAttribute('aria-expanded',open);bar.append(hide);s.append(bar);
+    if(open){
+      const g=el('div',null,'barogrid');
+      const rows=stock.filter(i=>baroTab==='All'||group(i)===baroTab).sort((a,b)=>BAROGROUPS.indexOf(group(a))-BAROGROUPS.indexOf(group(b))||a.item.localeCompare(b.item));
+      for(const i of rows){
+        const card=i.page?btn('',()=>openCodex({view:'page',file:i.page.file,name:i.page.name}),'baroitem'):el('div',null,'baroitem');
+        if(i.page)card.title='Open in the codex';
+        const art=el('span',null,'baroart '+group(i));art.append(pic({imageName:i.imageName,art:i.art}));
+        const cost=el('span',null,'barocost');
+        if(i.ducats)cost.append(el('b',amount(i.ducats)+' ducats'));
+        cost.append(el('span',amount(i.credits)+' credits'));
+        const kind=!i.kind||i.kind==='Skin'||i.kind==='Misc'?group(i).replace(/^Cosmetics$/,'Cosmetic'):i.kind;
+        card.append(art,el('b',i.item,'baroname'),el('small',kind+(i.limit?' · limit '+i.limit:''),'dim'),cost);g.append(card)}
+      s.append(g);
+    }
+  }
+  return baroNode=s;
+}
 
 // ---------- bottom ticker ----------
 const tickerOn=()=>{try{return localStorage.getItem('ticker')!=='off'}catch{return true}};

@@ -1,0 +1,19 @@
+/* ---- Baro Ki'Teer, on the Live feed ---- */
+#live .pagebody{max-width:none}
+#livebody>.baro{column-span:all;padding:16px 18px}
+.barohead{display:flex;flex-wrap:wrap;align-items:center;gap:14px 44px}
+.baroface{width:104px;height:104px;object-fit:cover;object-position:50% 20%;border:1px solid var(--gold);border-radius:3px 3px 14px 14px}
+.barowho{display:flex;align-items:center;gap:20px}.barotext h2{margin:0;font-size:30px;line-height:1.1}.barotext p{margin:4px 0 0}
+.baroplace{display:flex;align-items:center;gap:32px}
+.baroplace .planet{position:relative;translate:none;flex:none;width:58px;height:58px;margin-left:16px}
+.baroplace small,.baroclock small{display:block;color:var(--d)}
+.baroplace b{display:block;font-family:var(--head);font-weight:400;font-size:22px;line-height:1.15;color:var(--gold-hi)}
+.baroclock .timer{display:block;font-size:26px;line-height:1.15;font-weight:600}.baroclock span:last-child{color:var(--d)}
+.barobar{margin:16px 0 10px}.barohide{margin-left:auto}
+.barogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+.baroitem{display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:0;padding:0 0 9px;text-align:center;color:var(--ivory);background:var(--plate);border:1px solid var(--line);border-radius:3px 3px 14px 14px;overflow:hidden}
+button.baroitem:hover,button.baroitem:focus-visible{border-color:var(--gold-hi)}
+.baroart{display:flex;align-items:center;justify-content:center;height:96px;margin-bottom:5px;background:radial-gradient(120% 90% at 50% 0,#2b463e,#0a1211 70%)}
+.baroart img{width:100%;height:100%;object-fit:contain}.baroart.Mods img,.baroart.Arcanes img{object-fit:cover;object-position:50% 16%}
+.baroname{padding:0 8px;font-weight:600;font-size:15px;line-height:1.15;flex:1}.baroitem small{padding:0 8px}
+.barocost{display:flex;flex-direction:column;padding:3px 8px 0;font-size:13px;font-variant-numeric:tabular-nums}.barocost b{color:var(--gold-hi);font-weight:600}.barocost span{color:var(--d)}
