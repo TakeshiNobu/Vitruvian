@@ -1,0 +1,141 @@
+// The numbers on primary, secondary and companion weapons: laid out like the game's own Arsenal panel, with damage per second under it, and the window that shows the math.
+// The game lists each damage type for one projectile, then multiplies the total by multishot. Its rounding is copied too; hover a number for the full one.
+let SHOTS={}; // projectiles and ammo per shot, for attacks that differ from their weapon
+function shotPrep(){
+  for(const c of ['Primary','Secondary','SentinelWeapons'])for(const it of D[c]){
+    const own=Object.hasOwn(SHOTS,it.name)&&SHOTS[it.name];if(!own)continue;
+    for(const a of it.attacks||[]){const x=Object.hasOwn(own,a.name)&&own[a.name];if(x){a.ms??=x.ms;a.ammo=x.ammo}}
+  }
+}
+const gamePanel=b=>['Primary','Secondary','SentinelWeapons'].includes(b.cat);
+const upTo=(v,n)=>(+v).toLocaleString('en-US',{maximumFractionDigits:n});
+const pctOf=(v,n=1)=>upTo(v*100,n)+'%';
+// top to bottom as the game lists them, as far as screenshots of it show; the rest sit beside their own kind
+const TYPEORDER=['heat','cold','electricity','toxin','radiation','magnetic','viral','gas','slash','corrosive','puncture','impact','blast','bind','marrow','rend','void','tau'];
+const byGame=dmg=>Object.keys(dmg).sort((x,y)=>TYPEORDER.indexOf(x)-TYPEORDER.indexOf(y));
+const mathOn=()=>{try{return localStorage.getItem('math')!=='off'}catch{return true}};
+
+function weaponTable(b,now,base,old){
+  const c=now.calc, m=c.math, melee=isMelee(b), it=itemOf(b), r=new Map(now.r), used=new Set(), t=el('table',null,'gtable'), many=m.pellets>1;
+  const head=text=>{const tr=el('tr'),th=el('th',text);th.colSpan=2;tr.append(th);t.append(tr)};
+  const row=(label,key,text,exact)=>{if(!r.has(key))return;used.add(key);
+    const tr=el('tr'), td=el('td',text), c_=base&&effect(key,r.get(key),base.get(key));if(c_)td.classList.add(c_);if(exact)td.title=exact;
+    tr.append(typeof label==='string'?el('td',label):label,td);t.append(tr)};
+  head('Primary'); // the primary fire: the game says so on every weapon
+  row('Attack speed','Attack speed',upTo(c.rate,3),c.rate+' a second');
+  row('Fire Rate','Fire rate',upTo(c.rate,3),c.rate+' a second');
+  row('Multishot','Multishot',upTo(m.ms,1),m.ms+' projectiles a shot');
+  row('Magazine','Magazine',upTo(m.mag,0));
+  row('Reload','Reload',upTo(m.rl,1)+'s',upTo(m.rl,3)+'s');
+  if(it.trigger&&!(b.attack>0)){const tr=el('tr');tr.append(el('td','Trigger'),el('td',it.trigger.toUpperCase()));t.append(tr)}
+  head(many?'Damage / Projectile':'Damage');
+  row('Critical Chance','Critical chance',pctOf(c.cc),pctOf(c.cc,3));
+  row('Critical Damage','Critical multiplier',upTo(c.cm,1)+'x',upTo(c.cm,3)+'x');
+  row(many?'Status / Projectile':'Status','Status chance',pctOf(c.sc),pctOf(c.sc,3));
+  for(const k of byGame(c.dmg))row(statLabel(k+' per hit'),k+' per hit',upTo(c.dmg[k],1),c.dmg[k]+(melee?' a hit':' a projectile'));
+  used.add('Total per hit');
+  if(melee){used.delete('Total per hit');row('Total','Total per hit',upTo(c.hit,1),String(c.hit))}
+  else row(m.ms>1?basis('Total','x '+upTo(m.ms,2)+' multishot'):'Total','Total x multishot',upTo(c.hit*m.ms,1),upTo(c.hit,3)+' a projectile x '+m.ms+' multishot = '+c.hit*m.ms);
+  // damage per second: not on the game's screen, so it is kept apart and every number says what it includes
+  const strip=el('div',null,'dps'), cell=(name,key,v,tag)=>{if(!r.has(key))return;used.add(key);const d=el('div'), was=old&&old.r.find(x=>x[0]===key)?.[1];
+    d.append(el('small',name),el('b',upTo(v,v<1000&&!/DPS/.test(key)?1:0)),el('small',tag,'tag'));d.title=upTo(v,3);
+    if(was&&r.get(key)!==was){const p=(r.get(key)/was-1)*100;d.append(el('small',(p>=0?'+':'')+p.toFixed(1)+'% vs pinned',p<0?'bad':'good'))}
+    strip.append(d)};
+  cell(melee?'Average hit':'Average shot','Average damage per '+(melee?'hit':'shot'),m.shot,m.ms>1?'x '+upTo(m.ms,2)+', with crits':'with crits');
+  cell(melee?'DPS':'Burst DPS',melee?'Average DPS (hits only)':'Burst DPS',m.burst,melee?'hits only':'trigger held');
+  cell('Sustained DPS','Sustained DPS',m.sustained,'reloads included');
+  if(m.form&&r.has('Damage per full charge')){used.add('Rounds per full charge');cell('Full charge','Damage per full charge',m.shot*m.attack.charge,m.attack.charge+' rounds')}
+  const more=el('table'), out=el('div',null,'gunstats');
+  for(const [k,v] of now.r)if(!used.has(k)){const tr=el('tr');tr.append(statLabel(k),el('td',typeof v==='number'?upTo(v,1):v));more.append(tr)}
+  out.append(t);
+  if($('cond').checked&&!b.bare)out.append(el('p','Conditional bonuses are on, so this reads higher than the game\'s Arsenal.','dim gnote'));
+  out.append(strip);if(more.rows.length)out.append(more);
+  if(mathOn())strip.append(btn('Show the math',()=>openMath(b),'mathbtn'));
+  return out;
+}
+function basis(label,tag){const td=el('td',label);td.append(el('small',tag,'tag'));return td}
+
+// ---------- the math window ----------
+// the numbers come from results(); this only writes down how each was reached, and what is left over is named, never hidden
+const MATHGROUPS=[['Base damage','Raises everything the weapon deals',['Damage','Melee Damage After Mods','Faction Damage']],
+  ['Elements and physical','A share of the weapon\'s own damage, added on top',['Heat','Cold','Electricity','Toxin','Blast','Radiation','Gas','Magnetic','Viral','Corrosive','Void','Impact','Puncture','Slash','Tau Damage']],
+  ['Critical','How often a hit crits, and how hard',['Critical Chance','Critical Damage']],
+  ['Status','How often it causes a status. Does not raise these hits',['Status Chance','Status Damage','Status Duration']],
+  ['Shots','How many projectiles, how fast, how long',['Multishot','Fire Rate','Magazine Capacity','Reload Speed']]];
+const flatText=x=>x.k==='Critical Damage'?signedNum(x.v)+'x after mods':signedNum(x.v)+'% '+x.k.toLowerCase().replace(' after mods','')+', after mods';
+const signedNum=v=>(v>0?'+':'')+upTo(v,2);
+// "own x (1 + mods)", and whatever is added after the mods
+function modded(own,pct,final,show){
+  const rest=final-own*(1+pct/100);
+  return show(own)+(pct?' x (1 '+(pct<0?'- ':'+ ')+upTo(Math.abs(pct),2)+'%)':'')+(Math.abs(rest)>1e-6?(rest>0?' + ':' - ')+show(Math.abs(rest))+' after mods':'');
+}
+function mathSteps(b,c){
+  const m=c.math, melee=isMelee(b), t=k=>c.t[k]||0, mult=c.scale*c.again, own=m.own, x2=v=>upTo(v,2)+'x', one=melee?'hit':'projectile', out=[];
+  const add=(title,...rows)=>out.push([title,rows.filter(Boolean)]);
+  const parts=k=>PAIR[k]?.map(cap1).join(' + ');
+  // an element from mods is a share of the weapon's damage; what the weapon deals by itself is just a number
+  const from=(k,v)=>m.raw.some(([x])=>x===k||(x==='fire'&&k==='heat')||PAIR[k]?.includes(x))?upTo(v,2):upTo(v/m.base*100,2)+'% of '+upTo(m.base,2);
+  const plain=1+t('Damage')/100, other=mult/plain;
+  add('One '+one,
+    ['The weapon\'s own damage',upTo(m.base,2),m.raw.map(([k,v])=>upTo(v,2)+' '+cap1(k==='fire'?'heat':k)).join(' + ')],
+    ['Base damage multiplier','x '+upTo(mult,3),'1 '+(t('Damage')<0?'- ':'+ ')+upTo(Math.abs(t('Damage')),2)+'%'+(Math.abs(other-1)>1e-6?' x '+upTo(other,3)+' from perks and companions':'')],
+    ...byGame(c.dmg).map(k=>[cap1(k)+(parts(k)?' ('+parts(k)+')':''),upTo(c.dmg[k],2),from(k,c.dmg[k]/mult)+' x '+upTo(mult,3)]),
+    ['One '+one,upTo(c.hit,2),byGame(c.dmg).map(k=>upTo(c.dmg[k],2)).join(' + '),1]);
+  add('Critical and status',
+    ['Critical chance',pctOf(c.cc,2),modded(own.cc,t('Critical Chance'),c.cc,v=>pctOf(v,2))],
+    ['Critical damage',x2(c.cm),modded(own.cm,t('Critical Damage'),c.cm,x2)],
+    ['Status chance',pctOf(c.sc,2),modded(own.sc,t('Status Chance'),c.sc,v=>pctOf(v,2))]);
+  const speed=own.rate*(1+t('Fire Rate')/100);
+  add('Speed',
+    !melee&&['Multishot',upTo(m.ms,3),modded(own.ms,t('Multishot'),m.ms,v=>upTo(v,2))],
+    [melee?'Attack speed':'Fire rate',upTo(c.rate,3)+' a second',Math.abs(speed-c.rate)<1e-6?modded(own.rate,t('Fire Rate'),c.rate,v=>upTo(v,3)):'held at the lowest rate counted'],
+    m.mag&&['Magazine',upTo(m.mag,0),upTo(own.mag,0)+(t('Magazine Capacity')?' x (1 '+(t('Magazine Capacity')<0?'- ':'+ ')+upTo(Math.abs(t('Magazine Capacity')),2)+'%), rounded':'')],
+    m.mag&&['Reload',upTo(m.rl,3)+'s',upTo(own.rl,2)+'s'+(t('Reload Speed')?' / (1 '+(t('Reload Speed')<0?'- ':'+ ')+upTo(Math.abs(t('Reload Speed')),2)+'%)':'')]);
+  const total=c.hit*m.ms, avg=m.shot/total, perks=m.extra||m.attrition;
+  add('Put together',
+    !melee&&['Total, as the game\'s Arsenal shows it',upTo(total,2),upTo(c.hit,2)+' a projectile x '+upTo(m.ms,3)+' multishot'],
+    ['Average '+(melee?'hit':'shot'),upTo(m.shot,2),upTo(total,2)+' x '+upTo(avg,4)+(perks?', crits and Incarnon perks averaged':', from 1 + '+pctOf(c.cc,2)+' x ('+upTo(c.cm,2)+' - 1)')],
+    [melee?'DPS, hits only':'Burst DPS, trigger held',upTo(m.burst,1),upTo(m.shot,2)+' x '+upTo(c.rate,3)+' a second',m.sustained===undefined],
+    m.sustained!==undefined&&['Sustained DPS, reloads included',upTo(m.sustained,1),upTo(m.shot,2)+' x '+upTo(m.mag,0)+' shots / ('+upTo(m.mag/c.rate,3)+'s firing + '+upTo(m.rl,3)+'s reloading)',1]);
+  return out;
+}
+function mathNotes(b,now){
+  const m=now.calc.math, out=[];
+  if(m.attack.ammo&&m.mag)out.push('This attack uses '+m.attack.ammo+' ammo a shot. Sustained DPS counts 1, so the real number is '+(m.attack.ammo<1?'higher':'lower')+'.');
+  if(m.attack.charge_time)out.push('This attack takes '+m.attack.charge_time+'s to charge before mods. That wait is not in the DPS, so the real number is lower.');
+  if(exItem(b.cat,b.item))out.push('This weapon comes from an ability. Your Ability Strength is not added.');
+  out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers.',...now.skipped);
+  return out;
+}
+function openMath(b){
+  hidePop();
+  const now=results(b), c=now.calc, m=c.math, melee=isMelee(b), body=$('mathbody');
+  $('mathtitle').textContent='The math: '+b.item;
+  $('mathsub').textContent=[attacks(itemOf(b)).length>1&&m.attack.name,$('cond').checked?'conditional bonuses on':'conditional bonuses off, like the game\'s Arsenal'].filter(Boolean).join(' · ');
+  const line=(label,value,small,hot)=>{const d=el('div',null,'mline'+(hot?' hot':''));d.append(el('span',label),el('i'),el('b',value));if(small)d.append(el('small',small));return d};
+  const left=el('section'), right=el('section');
+  left.append(el('h3','What you have equipped adds'));
+  for(const [title,what,keys] of MATHGROUPS){
+    const same=new Map();for(const x of c.sources)if(keys.includes(x.k)&&x.v&&(x.flat||x.k in c.t)){const id=x.from+'|'+x.k+'|'+!!x.flat, was=same.get(id);was?was.v+=x.v:same.set(id,{...x})}
+    if(!same.size)continue;
+    left.append(el('h4',title),el('small',what,'dim'),...[...same.values()].map(x=>line(x.from,x.flat?flatText(x):signedNum(x.v)+'% '+x.k.toLowerCase())));
+  }
+  if(!left.querySelector('.mline'))left.append(el('p','Nothing yet. These are the weapon\'s own numbers.','dim'));
+  left.append(el('h4','Not in these numbers'),...mathNotes(b,now).map(x=>el('p',x,'dim')));
+  right.append(el('h3','Step by step'));
+  const steps=el('div',null,'msteps');right.append(steps);
+  for(const [title,rows] of mathSteps(b,c)){const g=el('div');g.append(el('h4',title),...rows.map(x=>line(...x)));steps.append(g)}
+  const receipt=el('div',null,'receipt'), box=(v,l,hot)=>{const d=el('div',null,hot?'hot':'');d.append(el('b',v),el('small',l));return d}, sign=s=>el('span',s);
+  receipt.append(box(upTo(c.hit,2),melee?'one hit':'one projectile'));
+  if(!melee)receipt.append(sign('\u00d7'),box(upTo(m.ms,2),'multishot'));
+  receipt.append(sign('\u00d7'),box(upTo(m.shot/(c.hit*m.ms),3),m.extra||m.attrition?'crits and perks':'crits, averaged'),sign('\u00d7'),box(upTo(c.rate,2),melee?'attacks a second':'shots a second'),sign('='),box(upTo(m.burst,0),melee?'DPS':'burst DPS',1));
+  if(m.sustained!==undefined)receipt.append(sign('\u00d7'),box(pctOf(m.sustained/m.burst),'of the time firing'),sign('='),box(upTo(m.sustained,0),'sustained DPS',1));
+  const cols=el('div',null,'mathcols');cols.append(left,right);
+  body.replaceChildren(receipt,cols,el('p','Nothing is rounded until it is shown, so steps can look off by a digit when you redo them by hand.','dim'));
+  $('math').showModal();$('math').scrollTop=0;
+}
+$('mathx').onclick=()=>$('math').close();
+$('math').onclick=e=>{if(e.target===$('math'))$('math').close()};
+$('math').onclose=()=>$('mathbody').replaceChildren();
+$('mathon').checked=mathOn();
+$('mathon').onchange=e=>{try{localStorage.setItem('math',e.target.checked?'on':'off')}catch{}if(!D)return;if(!$('arsenal').hidden)preview();else if(!$('upgrade').hidden)renderStats()};
