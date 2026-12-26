@@ -405,14 +405,22 @@ function alignArcanes(){
   box.style.marginTop=Math.round(Math.max(0,Math.min((top+end-box.offsetHeight)/2,end-box.offsetHeight)))+'px';
 }
 // Whole rows of mods, sized so they end where the panel does. Every screen uses the size that gives a Warframe, with its
-// three rows of slots, two rows of mods; screens with fewer slots get more rows instead of bigger cards.
+// three rows of slots, two rows of mods; screens with fewer slots, and tall windows, get more rows instead of bigger cards.
 function fitList(){
   const list=$('list'), h=list.clientHeight, gap=8;if($('upgrade').hidden||innerWidth<=1000||h<40)return;
   const slot=$('slots').firstElementChild?.offsetHeight||0, rest=$('collection').offsetHeight-h, frame=($('collection').parentElement.clientHeight-3*(slot+3)-rest-24-gap)/2;
-  const rows=Math.max(h<150?1:2,Math.round((h+gap)/(Math.max(100,frame)+gap)-.1));
-  list.style.setProperty('--rows',rows);list.style.setProperty('--rh',((h+gap)/rows-gap)+'px');
+  const rows=Math.max(h<150?1:2,Math.round((h+gap)/(Math.min(120,Math.max(100,frame))+gap)-.1));
+  let best={rows,h:(h+gap)/rows-gap};best.w=best.h*1.4;
+  // too few mods to fill the width: use fewer rows and larger cards, whichever covers the most of the panel
+  const n=list.querySelectorAll('.mod').length, W=list.clientWidth, few=n>0&&Math.ceil(n/rows)*(best.w+gap)-gap<W;
+  if(few){let most=0;for(let r=1;r<=rows;r++){
+    const rh=(h+gap)/r-gap, cw=(W+gap)/Math.ceil(n/r)-gap, w=Math.min(cw,rh*2.1,420), x={rows:r,w,h:Math.min(rh,w/.8)};
+    if(w*x.h>most){most=w*x.h;best=x}}}
+  list.classList.toggle('few',few);
+  list.style.setProperty('--rows',best.rows);list.style.setProperty('--rh',best.h+'px');list.style.setProperty('--rw',Math.floor(best.w*100)/100+'px');
 }
 const listWatch=new ResizeObserver(fitList);listWatch.observe($('list'));
+new MutationObserver(fitList).observe($('list'),{childList:true}); // a search, a filter or another slot
 const arcaneWatch=new ResizeObserver(alignArcanes);arcaneWatch.observe($('slots'));arcaneWatch.observe($('arcanes'));
 // One window at a time stands on the right: the coach, the enemy matchup (foes.js), or none.
 function setSide(name){
