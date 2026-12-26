@@ -72,8 +72,8 @@ function followUps(b,k,c){
       later.push({from:m.name,on:x[1].toLowerCase(),k:x[3].toLowerCase(),pct:+x[2]*(/x2 when Fire Rate is below ([\d.]+)/.test(text)&&c.rate<2.5?2:1)});
     else if((x=text.match(/([\d.]+)% Chance to apply an? (\w+) Status Effect when inflicting an? (\w+) Status/i)))
       later.push({from:m.name,on:x[3].toLowerCase(),k:x[2].toLowerCase(),pct:+x[1]});}
-  for(const f of forced)if(f.k===k)out.push({from:f.from,text:'+'+f.n+' '+name+' every attack'});
-  for(const f of later)if(f.k===k&&(c.dmg[f.on]>0||forced.some(x=>x.k===f.on)))out.push({from:f.from,text:f.pct+'% of '+cap1(f.on)+' statuses'});
+  for(const f of forced)if(f.k===k)out.push({from:f.from,n:f.n,text:'+'+f.n+' '+name+' every attack'});
+  for(const f of later)if(f.k===k&&(c.dmg[f.on]>0||forced.some(x=>x.k===f.on)))out.push({from:f.from,on:f.on,pct:f.pct,text:f.pct+'% of '+cap1(f.on)+' statuses'});
   return out;
 }
 // one weapon's numbers for one status; null when the weapon cannot apply it

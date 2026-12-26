@@ -201,7 +201,7 @@ function mathNotes(b,now){
   if(plain(b.item)==='Regulators')out.push('Peacemaker\'s damage bonus that builds while you shoot is not in these numbers. It never needs to reload, so there is no Sustained DPS.');
   if(now.calc?.math.melee&&itemOf(b).windUp&&!windUp(b,now.calc.t))out.push('Wind Up: the game shows a different time than its own data gives, and the rule is not known yet, so it is left out.');
   if(isMelee(b)&&b.cat!=='SentinelWeapons')out.push('Each move of a stance combo hits for its own multiplier. DPS here is plain hits at attack speed.');
-  out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers.',...now.skipped);
+  out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers. Enemy matchup, on the mod screen, counts armor, resistances and status effects.',...now.skipped);
   return out;
 }
 function openMath(b){

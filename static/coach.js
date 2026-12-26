@@ -387,7 +387,7 @@ function drawChips(m){
 }
 // Called whenever the numbers change. Does nothing while the coach is off.
 function renderCoach(){
-  alignArcanes();
+  renderFoes();alignArcanes();
   clearTimeout(coachTimer);if(!coachOn)return;
   coachTimer=setTimeout(drawCoach,120);
 }
@@ -414,20 +414,25 @@ function fitList(){
 }
 const listWatch=new ResizeObserver(fitList);listWatch.observe($('list'));
 const arcaneWatch=new ResizeObserver(alignArcanes);arcaneWatch.observe($('slots'));arcaneWatch.observe($('arcanes'));
-function setCoach(on){
+// One window at a time stands on the right: the coach, the enemy matchup (foes.js), or none.
+function setSide(name){
   // measure, change the layout, then slide the slots and arcanes from where they were
-  const moving=[$('slots'),$('arcanes'),$('coachsw')], was=moving.map(x=>x.getBoundingClientRect()), calm=document.documentElement.classList.contains('calm');
-  coachOn=on;coachSave('coach',on?'on':'off');applyCoach();alignArcanes();
-  if(on)drawCoach();else{coachNow=null;document.querySelectorAll('.ctag').forEach(x=>x.remove());drawChips(null);if(coachChip){coachChip='';renderList()}}
+  const moving=[$('slots'),$('arcanes'),$('sidesw')], was=moving.map(x=>x.getBoundingClientRect()), calm=document.documentElement.classList.contains('calm');
+  const had=coachOn, on=name==='coach';side=name;coachOn=on;coachSave('coach',on?'on':'off');coachSave('foes',name==='foes'?'on':'off');applySide();alignArcanes();
+  if(on)drawCoach();else if(had){coachNow=null;document.querySelectorAll('.ctag').forEach(x=>x.remove());drawChips(null);if(coachChip){coachChip='';renderList()}}
+  if(name==='foes')drawFoes();
   if(calm)return;
   const ease={duration:320,easing:'cubic-bezier(.2,.7,.2,1)'};
   moving.forEach((x,i)=>{const r=x.getBoundingClientRect();if(!r.width||!was[i].width)return;const d=was[i].left-r.left, y=was[i].top-r.top;if(d||y)x.animate([{transform:'translate('+d+'px,'+y+'px)'},{transform:'none'}],ease)});
-  if(on)$('coach').animate([{transform:'translateX(110%)',opacity:0},{transform:'none',opacity:1}],ease);
+  const panel=on?$('coach'):foesHere()?$('foes'):null;
+  if(panel)panel.animate([{transform:'translateX(110%)',opacity:0},{transform:'none',opacity:1}],ease);
 }
-function applyCoach(){
-  $('coach').hidden=!coachOn;$('coachbox').checked=coachOn;$('coachstate').textContent=coachOn?'Active':'Off';
-  $('coachsw').classList.toggle('on',coachOn);document.querySelector('.up').classList.toggle('coaching',coachOn);
+const setCoach=on=>setSide(on?'coach':'');
+function applySide(){
+  const foes=foesHere();
+  $('coach').hidden=!coachOn;$('coachbox').checked=coachOn;$('coachstate').textContent=coachOn?'Active':'Off';$('coachsw').classList.toggle('on',coachOn);
+  $('foes').hidden=!foes;$('foebox').checked=side==='foes';$('foestate').textContent=side==='foes'?'Active':'Off';$('foesw').classList.toggle('on',side==='foes');$('foesw').hidden=!!B&&!isWep();
+  document.querySelector('.up').classList.toggle('coaching',coachOn||foes);
 }
 $('coachbox').onchange=()=>setCoach($('coachbox').checked);
 $('coachx').onclick=()=>{setCoach(false);$('coachbox').focus()};
-applyCoach();
