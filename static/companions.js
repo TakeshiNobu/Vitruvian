@@ -43,7 +43,8 @@ const ONEOF=[['Enhanced Vitality','Link Vitality'],['Calculated Redirection','Li
   ['Diversified Denial','Evasive Denial','Reflex Denial'],['Equilibrium Audit','Null Audit','Repo Audit']];
 const ONEKEY=new Map(ONEOF.flatMap(g=>g.map(n=>[n,g[0]])));
 // one copy of a mod per item, one mod of a group above, and one riven
-const oneOf=m=>m?.riven?'riven':ONEKEY.get(m?.name)||family(m?.name||'');
+// an arch-gun takes one Primary and one Secondary arcane, so two of a kind count as the same
+const oneOf=m=>m?.riven?'riven':B?.cat==='Arch-Gun'&&/^(Primary|Secondary) Arcane$/.test(m?.type||'')?m.type:ONEKEY.get(m?.name)||family(m?.name||'');
 
 // ---------- beast claws ----------
 // [pet, damage, critical chance, critical multiplier, status chance]. Each beast has its own and cannot swap them. All attack once a second.
@@ -85,7 +86,7 @@ function followPet(){
   else if(own)equip('cweapon','SentinelWeapons',own.name);
 }
 // loadouts saved before claws were in the app: the beast gets them, nothing that was saved is touched
-function giveClaws(){const pet=itemOf(build('companion')), own=ownWeapon(pet);if(own&&!L.items.cweapon)equip('cweapon','SentinelWeapons',own.name)}
+function giveClaws(){const pet=itemOf(build('companion')), own=pet&&ownWeapon(pet);if(own&&!L.items.cweapon)equip('cweapon','SentinelWeapons',own.name)}
 const swapFits=(r,c,x)=>r!=='cweapon'||canCarry(itemOf(build('companion')),x)&&(!x.claws||!!build('companion'));
 
 // ---------- hound and MOA parts ----------
@@ -134,7 +135,7 @@ function linked(name,work){
 const rowOf=(res,k)=>+(res?.r?.find(x=>x[0]===k)?.[1]||0);
 const frameHas=k=>linked('frame '+k,()=>build('frame')?rowOf(results({...build('frame'),alone:true}),k):0);
 // the frame's Ability Strength as its own weapon gets it, in percent; 0 for a weapon that takes none
-const frameStrength=b=>exItem(b.cat,b.item)&&b.cat!=='SentinelWeapons'&&!NO_STRENGTH.includes(plain(b.item))?linked('strength',()=>build('frame')?results({...build('frame'),alone:true})?.strength??100:100):0;
+const frameStrength=b=>MECHWEAPON[b.item]?linked('mech strength',()=>build('mech')?results(build('mech')).strength:100):exItem(b.cat,b.item)&&b.cat!=='SentinelWeapons'&&!NO_STRENGTH.includes(plain(b.item))?linked('strength',()=>build('frame')?results({...build('frame'),alone:true})?.strength??100:100):0;
 // Hunter Synergy goes by the normal form even while an Incarnon Form is out; Mecha Overdrive follows the form
 const primaryCalc=key=>linked('primary '+key,()=>{const b=build('primary');if(!b)return null;
   return results({...b,alone:true,attack:key==='cc'&&attackOf(b,itemOf(b)).form?0:b.attack})?.calc});
@@ -265,7 +266,7 @@ function petResults(b,it,t,skipped,sources){
 }
 // "Works with": what passes to and from this item, under its stats
 // mods from older saves or "Show all" that the game would not let you put here
-const petMisfits=()=>isPet(B.cat)||B.cat==='SentinelWeapons'?B.slots.filter(s=>s.id&&find(s.id)&&!fits(find(s.id),s.kind)).map(s=>find(s.id).name):[];
+const petMisfits=()=>isPet(B.cat)||['SentinelWeapons','Archwing','Necramechs','Arch-Melee'].includes(B.cat)?B.slots.filter(s=>s.id&&find(s.id)&&!fits(find(s.id),s.kind)).map(s=>find(s.id).name):[];
 function feedList(res){
   if(!res.feeds?.length)return [];
   const box=el('div',null,'abwhy');box.append(el('h3',isPet(B.cat)||B.cat==='SentinelWeapons'?'Passed around your loadout':'From your companion'));

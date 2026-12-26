@@ -1,7 +1,8 @@
 const $=id=>document.getElementById(id), H={'X-Planner':'1','Content-Type':'application/json'};
-const CATS=['Warframes','Primary','Secondary','Melee','Arch-Gun','Arch-Melee','SentinelWeapons','Sentinels','Pets'];
+const CATS=['Warframes','Archwing','Necramechs','Primary','Secondary','Melee','Arch-Gun','Arch-Melee','SentinelWeapons','Sentinels','Pets'];
 const POL=['','madurai','vazarin','naramon','zenurik','unairu','penjaga','umbra','universal'];
 // the game calls the penjaga polarity Precept, and only companions and beast claws have it. Sentinel and hound weapons do not.
+const isSuit=cat=>['Warframes','Archwing','Necramechs'].includes(cat); // has abilities, health and its own ability stats
 const isPet=cat=>cat==='Sentinels'||cat==='Pets';
 const polsFor=b=>POL.filter(p=>p!=='penjaga'||hasPrecept(b));
 const polTitle=p=>p==='universal'?'Omni (universal)':p==='penjaga'?'Precept':p?p[0].toUpperCase()+p.slice(1):'None';
@@ -11,17 +12,17 @@ let D, MODS=[], ARC=[], RIVENS=[], B, sel=0, saved=[];
 // the game's text marks an element with a tag before its name; one mod has the tag and no name
 const clean=s=>s.replace(/<DT_SLASH_COLOR>(?=\s+[a-z])/g,'Slash').replace(/<[^>]*>/g,'').replace(/\|[A-Z0-9_]+\|/g,'X').replace(/\\n/g,'\n').trim();
 const family=n=>n.replace(/^(Primed|Amalgam|Galvanized|Flawed|Umbral|Archon|Sacrificial) /,'');
-const isWep=()=>!['Warframes','Sentinels','Pets'].includes(B.cat);
+const isWep=()=>!isSuit(B.cat)&&!isPet(B.cat);
 const item=()=>D[B.cat].find(x=>x.name===B.item);
 
 // frame-bound weapons: which mod class each uses (names without Prime / Umbra)
 const EXALTED={'Neutralizer':['Primary','Sniper'],'Artemis Bow':['Primary','Bow'],
   'Noctua':['Secondary'],'Balefire Charger':['Secondary'],'Glory':['Secondary'],'Regulators':['Secondary'],'Dex Pixia':['Secondary'],'Corecracker':['Secondary'],
   'Desert Wind':['Melee'],'Exalted Blade':['Melee'],'Shadow Claws':['Melee'],'Diwata':['Melee'],'Valkyr Talons':['Melee'],'Iron Staff':['Melee'],'Garuda Talons':['Melee'],
-  'Shadow Clones':['Melee'],'Landslide Fists':['Melee'],'Shattered Lash':['Melee'],'Whipclaw':['Melee'],'Ironbride':['Melee'],'Arquebex':['Arch-Gun']};
+  'Shadow Clones':['Melee'],'Landslide Fists':['Melee'],'Shattered Lash':['Melee'],'Whipclaw':['Melee'],'Ironbride':['Arch-Melee'],'Arquebex':['Arch-Gun']};
 // How a frame's Ability Strength reaches its weapon. Most multiply the weapon's own damage by it. These three add it to the base damage mods instead: strength x the first number, plus the second.
 const STRENGTH_ADDS={Regulators:[1.5,0],Neutralizer:[1.25,-100],Corecracker:[1.25,-100]};
-const NO_STRENGTH=['Garuda Talons','Ironbride','Arquebex']; // hers do not scale, and a Necramech's go by its own mods
+const NO_STRENGTH=['Garuda Talons']; // hers do not scale
 const PSEUDO=['Shadow Clones','Landslide Fists','Shattered Lash','Whipclaw'];
 const plain=n=>n.replace(/ (Prime|Umbra)\b/,'');
 const exItem=(cat,name)=>D?.[cat]?.find(x=>x.name===name&&x.bound);
@@ -29,13 +30,16 @@ function slotKinds(cat,name){
   const x=cat!=='Pets'&&exItem(cat,name), kinds=baseKinds(cat);
   if(cat==='SentinelWeapons'&&clawsOf({cat,item:name}))return ['Stance',...kinds]; // called Posture on claws
   if(!x)return kinds;
+  if(cat==='Arch-Gun')return kinds.filter(k=>k==='Mod'); // Arquebex takes no arcanes
   return kinds.filter(k=>!((k==='Stance'||k==='Exilus')&&PSEUDO.includes(plain(name))));
 }
 function baseKinds(cat){
   const eight=Array(8).fill('Mod');
   if(cat==='Warframes')return ['Aura','Exilus',...eight,'Arcane','Arcane'];
+  if(cat==='Necramechs')return Array(12).fill('Mod');
   if(cat==='Sentinels'||cat==='Pets')return Array(10).fill('Mod');
-  if(cat==='SentinelWeapons'||cat==='Arch-Melee')return eight;
+  if(cat==='SentinelWeapons'||cat==='Arch-Melee'||cat==='Archwing')return eight;
+  if(cat==='Arch-Gun')return [...eight,'Arcane','Arcane']; // one Primary and one Secondary arcane, no Exilus slot
   if(cat==='Melee')return ['Stance','Exilus',...eight,'Arcane'];
   return ['Exilus',...eight,'Arcane'];
 }
@@ -50,14 +54,14 @@ const adversary=name=>/\b(Kuva|Tenet|Coda) /.test(name||'');
 const valenceText=v=>v?v.type[0].toUpperCase()+v.type.slice(1)+' +'+v.pct+'%':'not set';
 function fresh(cat,name){
   const it=D[cat].find(x=>x.name===name), p=((it&&it.polarities)||[]).map(fixPol);
-  return {cat,item:name,notes:'',custom:'',attack:0,slots:slotKinds(cat,name).map(kind=>({kind,id:null,rank:0,pol:kind==='Aura'?(it&&[].concat(it.aura||'')[0])||'':kind==='Stance'?(it&&it.stancePolarity)||'':kind==='Exilus'?(it&&it.exilusPolarity)||'':kind==='Mod'?p.shift()||'':''}))};
+  return {cat,item:name,notes:'',custom:'',attack:name==='Arquebex'?1:0,slots:slotKinds(cat,name).map(kind=>({kind,id:null,rank:0,pol:kind==='Aura'?(it&&[].concat(it.aura||'')[0])||'':kind==='Stance'?(it&&it.stancePolarity)||'':kind==='Exilus'?(it&&it.exilusPolarity)||'':kind==='Mod'?p.shift()||'':''}))};
 }
 function prep(){
   const bound=new Set(D.Warframes.flatMap(w=>w.exalted||[]));
   for(const x of D.Pets)if(bound.has(x.uniqueName))x.bound=true;
   for(const x of D.Exalted||[]){const [cat,type]=EXALTED[plain(x.name)]||[];if(cat)D[cat].push({...x,bound:true,type:type||x.type})}
 
-  petPrep();evoPrep();shotPrep();
+  suitPrep();petPrep();evoPrep();shotPrep();
 
   // drop duplicate "flawed"/internal copies of the same mod
   const rank=m=>/\/(Beginner|Intermediate)\//.test(m.uniqueName)?2:/\/Expert\//.test(m.uniqueName)?1:0, best={};
@@ -82,8 +86,10 @@ function fits(m,kind){
   if(m.riven)return kind==='Mod'&&rivenFits(m);
   if(B.cat==='SentinelWeapons')return !!item()&&cwFits(m,item(),kind);
   if(isPet(B.cat))return !!item()&&petFits(m,item());
-  const c=m.compatName||'', it=item()||{}, base=(B.item||'').replace(/ (Prime|Umbra|Prisma|Wraith|Vandal)$/,'').replace(/^(Prisma|Kuva|Tenet|MK1-) ?/,'');
-  if(kind==='Arcane'){const t=m.type||''; if(t==='Arcane')return true;
+  const c=(m.compatName||'').trim(), it=item()||{}, base=(B.item||'').replace(/ (Prime|Umbra|Prisma|Wraith|Vandal)$/,'').replace(/^(Prisma|Kuva|Tenet|MK1-) ?/,'');
+  if(kind==='Arcane'){const t=m.type||'';
+    if(B.cat==='Arch-Gun')return t==='Secondary Arcane'||(t==='Primary Arcane'&&!/^Shotgun /.test(m.name));
+    if(t==='Arcane')return true;
     if(B.cat==='Warframes')return t==='Warframe Arcane';
     if(B.cat==='Primary')return t==='Primary Arcane'&&(it.type==='Shotgun'||!/^Shotgun /.test(m.name))||t===(it.type||'')+' Arcane';
     return t.startsWith(B.cat==='Melee'?'Melee':'Secondary');}
@@ -93,6 +99,8 @@ function fits(m,kind){
   if(kind==='Exilus'&&!(m.isExilus||m.isUtility))return false;
   if(c===B.item||c===base)return true;
   if(B.cat==='Warframes')return c==='WARFRAME';
+  if(B.cat==='Archwing')return c==='Archwing';
+  if(B.cat==='Necramechs')return c==='Necramech';
   if(B.cat==='Primary'){const t=it.type;
     return c==='PRIMARY'||(t==='Shotgun'?c==='Shotgun':c==='Rifle'||c===t||(c==='Assault Rifle'&&t==='Rifle'));}
   if(B.cat==='Secondary')return c==='Pistol';
@@ -155,11 +163,11 @@ const onceEach=list=>list.map(x=>x.includes('\n')?x.split('\n').filter(l=>!list.
 function totals(build){
   const t={}, log=[], skipped=[], sources=[], add=(k,v)=>t[k]=(t[k]||0)+v;
   const cond=$('cond').checked, scaled=[], melee=isMelee(build), st=+$('statuses').value||0;
-  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Status Damage|Status Duration|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Initial Combo|Combo Duration|Heavy Attack Efficiency|Combo Count Chance|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient|Techrot|Scaldra))$/;
+  const known=/^(Damage|Melee Damage|Multishot|Critical Chance|Critical Damage|Status Chance|Status Damage|Status Duration|Fire Rate|Attack Speed|Magazine Capacity|Reload Speed|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Impact|Puncture|Slash|Tau Damage|Health|Shield Capacity|Armor|Energy Max|Ability Strength|Ability Duration|Ability Range|Ability Efficiency|Sprint Speed|Flight Speed|Initial Combo|Combo Duration|Heavy Attack Efficiency|Combo Count Chance|Damage to (Grineer|Corpus|Infested|Orokin|Murmur|Sentient|Techrot|Scaldra))$/;
   // who gave what, so the status pop-ups can name each source
   const credit=(from,before)=>{for(const k in t){const v=t[k]-(before[k]||0);if(v)sources.push(k.endsWith(' flat')?{from,k:k.slice(0,-5),v,flat:true}:{from,k,v})}};
-  const frame=build.cat==='Warframes', gun=!frame&&!melee&&!isPet(build.cat), counter=usesCombo(build);
-  const FRAMEONLY=/^(Health|Shield Capacity|Armor|Energy Max|Ability \w+|Sprint Speed)$/, FOR=/ (?:on|for) (Primary|Secondary|Melee|Shotgun)(?: Weapon)?s?$/;
+  const frame=isSuit(build.cat), gun=!frame&&!melee&&!isPet(build.cat), counter=usesCombo(build);
+  const FRAMEONLY=/^(Health|Shield Capacity|Armor|Energy Max|Ability \w+|Sprint Speed|Flight Speed)$/, FOR=/ (?:on|for) (Primary|Secondary|Melee|Shotgun)(?: Weapon)?s?$/;
   const line=(text,src)=>{
     // "+100% Reload Speed ... on Secondary Weapon": it belongs to another item
     const meant=text.match(FOR)?.[1];
@@ -210,7 +218,7 @@ function totals(build){
     for(let i=skipAt;i<skipped.length;i++)skipped[i]=skipped[i].replace(/\d+\.\d{3,}/g,v=>+(+v).toFixed(1)); // to read, the card's precision is enough
     abilitySource(build,m,s.rank,t,start,log,skipped,skipAt);credit(m.name,start);}
   for(const c of build.custom.split('\n')){const before={...t};line(c,'Manual');notePhys(before);credit('Manual bonus',before);
-    if(build.cat==='Warframes')for(const k of AB_KEYS){const d=(t[k]||0)-(before[k]||0);if(d)log.push({k,v:d,from:'Manual bonus'})}
+    if(isSuit(build.cat))for(const k of AB_KEYS){const d=(t[k]||0)-(before[k]||0);if(d)log.push({k,v:d,from:'Manual bonus'})}
     for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);}
   evoMods(build,t,skipped,sources,elements);
   abilityOther(build,t,log);
@@ -243,7 +251,7 @@ function exactly(a,it){
 const RANKS={'Bonewidow':[1000,200],'Voidrig':[1000,200],'Baruuk':[,,,100],'Baruuk Prime':[,,,100],'Chroma Prime':[,,,100],'Dante':[90,90,,70],'Garuda':[,,,100],'Garuda Prime':[,,,100],'Grendel':[200,0],'Grendel Prime':[200,0],'Hildryn':[,500],'Hildryn Prime':[,500],
   'Inaros':[200],'Inaros Prime':[200],'Koumei':[,,,100],'Kullervo':[200,,100],'Kullervo Prime':[200,,100],'Lavos':[200,,100],'Lavos Prime':[200,,100],'Narin':[,,,100],'Nezha':[,50],'Nezha Prime':[,50],'Nidus':[,,100],'Nidus Prime':[,,100],
   'Saryn Prime':[,,,100],'Valkyr':[,50],'Valkyr Prime':[,50],'Volt Prime':[,,,100],'Wisp':[,,,100],'Wisp Prime':[,,,100],'Xaku':[90,90,,70],'Xaku Prime':[90,90,,70],'Yareli':[,,,100],'Yareli Prime':[,,,100]};
-const maxed=it=>{const g=RANKS[it.name]||[], up=(v,n)=>v?v+n:0;return {hp:up(it.health,g[0]??100),sh:up(it.shield,g[1]??100),ar:up(it.armor,g[2]??0),en:up(it.power,g[3]??50)}};
+const maxed=it=>{const g=RANKS[it.name]||(it.category==='Archwing'?[250,200]:[]), up=(v,n)=>v?v+n:0;return {hp:up(it.health,g[0]??100),sh:up(it.shield,g[1]??100),ar:up(it.armor,g[2]??0),en:up(it.power,g[3]??50)}};
 // Coaction Drift raises auras for you twice over
 const drift=b=>{const x=modText(b,'Coaction Drift');return x?(1+firstNum(x,/benefits \+([\d.]+)%/)/100)*(1+firstNum(x,/additional \+([\d.]+)%/)/100):1};
 // auras on your Warframe that raise weapons. The game's Arsenal has not been seen to show them, so they wait for Conditional bonuses
@@ -282,7 +290,8 @@ function results(build){
   const {t,combo,log,skipped,elements,phys,sources}=totals(build), flat=applyShards(build,t,elements,skipped,log,sources), p=k=>(t[k]||0)/100, r=[];
   if(build.cat==='Warframes'&&L.focus==='Unairu'&&!build.bare)flat.Armor=(flat.Armor||0)+200;
   if(isPet(build.cat))return petResults(build,it,t,skipped,sources);
-  weaponAuras(build,t,skipped,sources);
+  if(build.cat==='Archwing'||build.cat==='Necramechs')return suitResults(build,it,t,log,skipped);
+  weaponAuras(build,t,skipped,sources);mechMods(build,t,sources,skipped);
   const link=petLinks(build,{t,elements,phys,sources,skipped,log}); // what the companion gives this item, and for its weapon what it gets
   if(build.cat==='Warframes'){
     const on=alwaysOn(build,t,skipped,sources), own=maxed(it), stat=(v,pct,extra)=>v*Math.max(0,1+p(pct))+(extra||0);
@@ -404,8 +413,9 @@ const locked=s=>s.kind==='Stance'&&lockedStance();
 const builtIn=()=>lockedStance()?10:0;
 
 const ROLES={frame:['Warframe',['Warframes']],primary:['Primary',['Primary']],secondary:['Secondary',['Secondary']],melee:['Melee',['Melee']],
-  companion:['Companion',['Sentinels','Pets']],exalted1:['Exalted',['Primary','Secondary','Melee','Arch-Gun','Pets']],exalted2:['Exalted',['Primary','Secondary','Melee','Arch-Gun','Pets']],exalted3:['Exalted',['SentinelWeapons']],cweapon:['Companion weapon',['SentinelWeapons']],archgun:['Arch-gun',['Arch-Gun']],archmelee:['Arch-melee',['Arch-Melee']]};
-const TABS={Warframe:['frame','primary','secondary','melee'],Companion:['companion','cweapon'],Archwing:['archgun','archmelee']};
+  companion:['Companion',['Sentinels','Pets']],exalted1:['Exalted',['Primary','Secondary','Melee','Arch-Gun','Pets']],exalted2:['Exalted',['Primary','Secondary','Melee','Arch-Gun','Pets']],exalted3:['Exalted',['SentinelWeapons']],cweapon:['Companion weapon',['SentinelWeapons']],archgun:['Arch-gun',['Arch-Gun']],archmelee:['Arch-melee',['Arch-Melee']],
+  archwing:['Archwing',['Archwing']],mech:['Necramech',['Necramechs']],mechgun:['Necramech arch-gun',['Arch-Gun']],mechex:['Exalted',['Arch-Gun','Arch-Melee']]};
+const TABS={Warframe:['frame','primary','secondary','melee'],Companion:['companion','cweapon'],Archwing:['archwing','archgun','archmelee','mech','mechgun']};
 let L={name:'My loadout',items:{}}, tab='Warframe', role='frame', swapRole=null, hover='frame', pins={};
 // every screen is a browser history entry, so the mouse back / forward buttons work
 let restoring=false;
@@ -476,8 +486,9 @@ function statTable(b){
   return t;
 }
 // the frame's own weapons and companions appear under it, and follow it when you swap frames
-const isExaltedRole=r=>r.startsWith('exalted');
+const isExaltedRole=r=>r.startsWith('exalted')||r==='mechex';
 function syncExalted(){
+  syncMech();
   const b=build('frame'), ids=(b&&D.Warframes.find(x=>x.name===b.item)?.exalted)||[];
   const list=ids.flatMap(id=>['Primary','Secondary','Melee','Arch-Gun','Pets'].flatMap(c=>D[c].filter(x=>x.uniqueName===id).map(x=>[c,x.name])));
   // Venari and Laika bring a weapon of their own
@@ -493,7 +504,7 @@ function renderArsenal(){
   syncExalted();
   paintName();
   $('tabs').replaceChildren(...Object.keys(TABS).map(t=>btn(t,()=>{tab=t;hover=TABS[t][0];renderArsenal()},t===tab?'on':'')));
-  $('cards').replaceChildren(...TABS[tab].map(r=>{
+  $('cards').replaceChildren(...TABS[tab].flatMap(r=>{
     const b=build(r), c=el('div',null,'card'+(r===hover?' on':''));
     c.tabIndex=0;
     if(b)c.append(pic(evoLook(b),'art'));
@@ -502,7 +513,7 @@ function renderArsenal(){
     if(b){m.append(btn('UPGRADE',()=>openUpgrade(r)));c.ondblclick=()=>openUpgrade(r)}
     c.append(m);
     c.onmouseenter=c.onfocusin=c.onclick=()=>{if(hover===r)return;hover=r;[...$('cards').children].forEach(x=>x.classList.toggle('on',x===c));preview()};
-    return c}));
+    return CARDHEAD[r]?[el('h3',CARDHEAD[r],'cardhead'),c]:[c]}));
   renderEvos();
   preview();
 }
@@ -535,7 +546,7 @@ function renderSwap(){
   const q=$('swapq').value.toLowerCase(), all=ROLES[swapRole][1].flatMap(c=>pickable(c).map(x=>[c,x])).filter(([c,x])=>x.name.toLowerCase().includes(q)&&swapFits(swapRole,c,x));
   all.sort(([,a],[,b])=>favs.has(b.uniqueName)-favs.has(a.uniqueName)); // stable, so each group stays in name order
   $('swapcount').textContent=all.length+' items';
-  $('swapgrid').replaceChildren(...all.map(([c,x])=>{const d=btn(x.name,()=>{equip(swapRole,c,x.name);if(swapRole==='companion')followPet();hover=swapRole;$('swap').close();renderArsenal()},'tile');
+  $('swapgrid').replaceChildren(...all.map(([c,x])=>{const d=btn(x.name,()=>{equip(swapRole,c,x.name);if(swapRole==='companion')followPet();if(swapRole==='mech')giveMechGun();hover=swapRole;$('swap').close();renderArsenal()},'tile');
     d.prepend(pic(x,'thumb'));d.append(el('small',(x.type||c)+(x.masteryReq?' · MR '+x.masteryReq:'')));
     const w=el('div',null,'tilewrap');w.append(d,heart(x));return w}));
 }
@@ -721,10 +732,11 @@ function valenceScreen(){
   screen('Select Damage Type','Changes the element. Your percentage stays.',tiles(VALENCE.map(v=>[v[0].toUpperCase()+v.slice(1),have?.type===v?'Current':'',()=>{setValence({type:v,pct:have?.pct??60});closeAct()},glyph(v)])),[btn('Cancel',actions)]);
 }
 function renderStats(){
-  const used=B.slots.reduce((n,s)=>n+Math.max(0,drain(s)),0), cap=(hasReactor(role)?60:30)+builtIn()+B.slots.reduce((n,s)=>n+Math.max(0,-drain(s)),0);
+  const used=B.slots.reduce((n,s)=>n+Math.max(0,drain(s)),0), cap=ownCapacity()+builtIn()+B.slots.reduce((n,s)=>n+Math.max(0,-drain(s)),0);
   $('captext').textContent=(cap-used)+' / '+cap;$('capbar').style.width=Math.min(100,used/cap*100)+'%';$('cap').className=used>cap?'bad':'';
   const table=statTable(B);$('out').replaceChildren(table);
-  if(B.cat==='Warframes'){const tr=el('tr'),td=el('td');td.colSpan=2;td.append(abilityBreakdown(results(B).abilityLog),shardSummary());tr.append(td);table.rows[AB_KEYS.length].after(tr)}
+  if(isSuit(B.cat)){const tr=el('tr'),td=el('td'), res=results(B);td.colSpan=2;td.append(abilityBreakdown(res.abilityLog),...(B.cat==='Warframes'?[shardSummary()]:[]));tr.append(td);
+    table.rows[res.r.findIndex(x=>x[0]===AB_KEYS[0])+AB_KEYS.length].after(tr)}
   if(adversary(B.item)&&!B.valence)$('out').prepend(el('p','Pick your valence bonus above so the damage is right.','bad'));
   if(needParts(B))$('out').prepend(el('p','Pick its parts above to see its health, shields and armor.','bad'));
   const melee=isMelee(B);$('combolab').hidden=!usesCombo(B)&&!tandem(B);$('combo').max=isMelee(B)?comboRule(B).max:13;
@@ -734,8 +746,9 @@ function renderStats(){
   renderCoach();
 }
 function renderForma(){
-  const e=L.items[role], b=btn('Forma: '+(e.forma||0),()=>{const v=prompt('How many forma on '+B.item+'?',e.forma||0);if(v!==null&&/^\d{1,3}$/.test(v.trim())){e.forma=+v;renderForma()}},'chip');
-  b.title='Goes up each time you add a polarity. Click to type the real number.';$('formacount').replaceChildren(b);
+  const e=L.items[role], b=btn('Forma: '+(e.forma||0),()=>{const v=prompt('How many forma on '+B.item+'?',e.forma||0);if(v!==null&&/^\d{1,3}$/.test(v.trim())){e.forma=+v;B.cat==='Necramechs'?render():renderForma()}},'chip');
+  b.title='Goes up each time you add a polarity. Click to type the real number.';
+  if(B.cat==='Necramechs'){b.textContent+=' \u00b7 rank '+mechRank(e.forma);b.title+=' Each forma raises a Necramech\'s top rank by 2, up to 40, for more capacity.'}$('formacount').replaceChildren(b);
 }
 function renderReactor(){
   if(isExaltedRole(role)||clawsOf(B)){$('formas').replaceChildren(el('span',B.cat==='Pets'?'Reactor built in':'Catalyst built in'+(builtIn()?', stance +10':''),'dim'));return}
@@ -768,6 +781,7 @@ function marked(tag,text,cls){
   for(const part of String(text).split(FOCUSNAME)){if(part)e.append(part);if(Object.hasOwn(FOCUSOF,part))e.append(' ',focusMark(FOCUSOF[part],1))}
   return e}
 function renderFocus(){
+  $('focus').hidden=TABS.Archwing.includes(role);if($('focus').hidden)return; // focus schools do nothing for these numbers
   const pickf=el('select'), list=el('div');
   pickf.append(new Option('None',''),...Object.keys(FOCUS).map(k=>new Option(k,k)));pickf.value=FOCUS[L.focus]?L.focus:'';
   pickf.onchange=()=>{L.focus=pickf.value;renderFocus();renderStats()};
@@ -810,17 +824,20 @@ function savedOptions(){
 }
 const okBuild=b=>b&&CATS.includes(b.cat)&&Array.isArray(b.slots)&&typeof b.custom==='string'&&D[b.cat].some(x=>x.name===b.item);
 function open_(data){
+  let moved=false;
   if(data.items){ // full loadout
-    const ok=Object.entries(data.items).filter(([r,e])=>ROLES[r]&&e.configs?.length>=1&&e.configs.length<=20&&e.configs.every(okBuild)&&Number.isInteger(e.active)&&e.configs[e.active]);
+    const items=moveMech(data.items);moved=items!==data.items;
+    const ok=Object.entries(items).filter(([r,e])=>ROLES[r]&&e.configs?.length>=1&&e.configs.length<=20&&e.configs.every(okBuild)&&Number.isInteger(e.active)&&e.configs[e.active]);
     if(!ok.length)throw Error('nothing usable in that file');
     L={name:String(data.name||'Imported'),focus:String(data.focus||''),items:Object.fromEntries(structuredClone(ok)),...(data.shared===true?{shared:true}:{})};
     for(const e of Object.values(L.items)){e.configs=e.configs.map(normalize).map(settleCodes);e.names=(Array.isArray(e.names)?e.names:[]).map(n=>n?String(n).slice(0,30):'')}
   }else{ // single build saved by the first version
-    if(!okBuild(data))throw Error('not a build file');
-    const r=Object.keys(ROLES).find(r=>ROLES[r][1].includes(data.cat));
+    if(!okBuild(data=mechBuild(data)))throw Error('not a build file');
+    const r=Object.keys(ROLES).find(r=>!isExaltedRole(r)&&ROLES[r][1].includes(data.cat));
     L.items[r]={active:0,names:[],configs:[0,1,2].map(()=>normalize(structuredClone(data)))};L.name=data.name||L.name;hover=r;tab=Object.keys(TABS).find(t=>TABS[t].includes(r));
   }
   pins={};bench={};giveClaws();show('arsenal');renderArsenal();
+  if(moved)say('Your Necramech has its own place now: the Archwing tab');
 }
 // the loadout as it was when last saved or loaded, to know if anything changed since
 let cleanCopy='';
@@ -1002,7 +1019,7 @@ function icon(kind,item){
   const i=el('img');i.alt=item;i.referrerPolicy='no-referrer';i.onerror=fallback;i.src=CDN+encodeURIComponent(ART[item]);d.append(i);return d;
 }
 const FORMA={Forma:['madurai','vazarin','naramon','zenurik',''],'Umbra Forma':['umbra'],'Omni Forma':['universal']};
-const isItemReactor=()=>B.cat==='Warframes'||B.cat==='Sentinels'||B.cat==='Pets'?'Reactor':'Catalyst';
+const isItemReactor=()=>isSuit(B.cat)||isPet(B.cat)?'Reactor':'Catalyst';
 function setPols(pols){ // forma belongs to the item, so every config gets it
   for(const c of L.items[role].configs)c.slots.forEach((s,i)=>{if(i in pols)s.pol=pols[i]});
 }

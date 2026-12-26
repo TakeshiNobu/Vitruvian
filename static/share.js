@@ -76,7 +76,7 @@ function readShared(x){
   const lost=[], data={name:words(x.n,60).trim()||'Shared loadout',focus:Object.hasOwn(FOCUS,x.f)?x.f:'',items:{}};
   const rivens=(Array.isArray(x.r)?x.r:[]).slice(0,40).map((r,i)=>readRiven({...r,id:'shared'+i}));
   for(const g of (Array.isArray(x.g)?x.g:[]).slice(0,20)){
-    const r=g?.r, cat=g?.c;
+    const [r,cat]=mechPlace(g?.r,g?.c,g?.i);
     if(!Object.hasOwn(ROLES,r)||!ROLES[r][1].includes(cat)||data.items[r]||!Array.isArray(g.b))continue;
     const it=D[cat].find(o=>o.name===g.i);if(!it){lost.push(words(g.i,60)||'An item');continue}
     const configs=g.b.slice(0,20).map(c=>readConfig(c&&typeof c==='object'?c:{},cat,it,rivens,lost));if(!configs.length)continue;

@@ -13,6 +13,9 @@ perk wording kept, with the effects also written as numbers the app can add up.
 static/shots.json (projectiles, ammo, spread and bursts per attack, and the magazine or reload of a few weapons)
 Taken from Module:Weapons/data, checked 2026-12-26; reduced to those numbers.
 
+static/vehicles.js (Necramech ranks, which weapons Archwings and Necramechs take, what reaches Ironbride)
+Taken from the wiki pages Archwing, Archgun, Necramech, Ironbride and Guard Mode, checked 2026-12-26; reworded.
+
 static/app.js (what each Warframe gains at rank 30, slide attacks of two stances) and static/damage.js (attacks of
 Corecracker, Haalvu and Shadow Clones)
 Taken from Module:Warframes/data, Module:Stances/data and Module:Weapons/data, checked 2026-12-26.
