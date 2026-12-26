@@ -1,0 +1,13 @@
+name: ocr-try
+on: {push: {branches: [claude/project-thread-nqsyik]}}
+jobs:
+  t:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - shell: powershell
+        run: |
+          Get-WindowsCapability -Online | Where-Object Name -like 'Language.OCR*en-US*' | Format-List
+          [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null
+          [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | Format-List
+          [Windows.Media.Ocr.OcrEngine]::MaxImageDimension

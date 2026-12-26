@@ -1027,7 +1027,7 @@ function setPols(pols){ // forma belongs to the item, so every config gets it
   for(const c of L.items[role].configs)c.slots.forEach((s,i)=>{if(i in pols)s.pol=pols[i]});
 }
 function screen(title,note,body,buttons){
-  $('act').classList.remove('snug');typedIn.delete($('act'));
+  $('act').classList.remove('snug','shotwin');typedIn.delete($('act'));
   $('acttitle').textContent=title;$('actnote').textContent=note;$('actbody').replaceChildren(body);
   $('actbtns').replaceChildren(...buttons);if(!$('act').open)$('act').showModal();
 }
