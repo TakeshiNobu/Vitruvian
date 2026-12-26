@@ -390,17 +390,28 @@ function renderCoach(){
   clearTimeout(coachTimer);if(!coachOn)return;
   coachTimer=setTimeout(drawCoach,120);
 }
-// The arcanes sit level with the middle of the mod rows. Frames and melee have an aura or stance row above those, guns do not.
+// The arcanes sit level with the middle of the mod rows, but never lower than the last one. Frames and melee have an aura or stance row above those, guns do not.
 function alignArcanes(){
   const box=$('arcanes'), slots=$('slots'), i=B?B.slots.findIndex(s=>s.kind==='Mod'):-1, j=B?B.slots.findLastIndex(s=>s.kind==='Mod'):-1;
   const first=slots.querySelector('[data-i="'+i+'"]'), last=slots.querySelector('[data-i="'+j+'"]');
   if($('upgrade').hidden)return;
-  if(innerWidth<=1000||box.hidden||!first||!last){box.style.marginTop=slots.style.marginTop='';return}
-  const from=first.offsetParent===slots?0:slots.offsetTop, top=first.offsetTop-from, end=last.offsetTop+last.offsetHeight-from, sw=$('coachsw');
-  // in a small window the switch stands above the arcanes; if centring would put them under it, both move down together
-  const clear=sw.offsetLeft<box.offsetLeft+box.offsetWidth?sw.offsetHeight+10:0, want=(top+end-box.offsetHeight)/2, down=Math.round(Math.max(0,clear-want));
-  slots.style.marginTop=down+'px';box.style.marginTop=Math.round(want+down)+'px';
+  if(innerWidth<=1000||box.hidden||!first||!last){box.style.marginTop='';return}
+  const from=first.offsetParent===slots?0:slots.offsetTop, top=first.offsetTop-from, end=last.offsetTop+last.offsetHeight-from;
+  // the arcane cards share the height of the slots, so a long description cannot push the mod list down; hovering shows all of it
+  const cards=[...box.children], arcs=cards.filter(x=>!x.classList.contains('mslot')), rest=cards.reduce((n,x)=>n+(arcs.includes(x)?0:x.offsetHeight),10*(cards.length-1));
+  const ah=Math.max(110,Math.floor((end-rest)/(arcs.length||1)));box.style.setProperty('--ah',ah+'px');box.classList.toggle('tight',ah<150);
+  for(const t of box.querySelectorAll('.stats'))t.style.webkitLineClamp=Math.max(1,Math.floor((t.clientHeight+1)/parseFloat(getComputedStyle(t).lineHeight)));
+  box.style.marginTop=Math.round(Math.max(0,Math.min((top+end-box.offsetHeight)/2,end-box.offsetHeight)))+'px';
 }
+// Whole rows of mods, sized so they end where the panel does. Every screen uses the size that gives a Warframe, with its
+// three rows of slots, two rows of mods; screens with fewer slots get more rows instead of bigger cards.
+function fitList(){
+  const list=$('list'), h=list.clientHeight, gap=8;if($('upgrade').hidden||innerWidth<=1000||h<40)return;
+  const slot=$('slots').firstElementChild?.offsetHeight||0, rest=$('collection').offsetHeight-h, frame=($('collection').parentElement.clientHeight-3*(slot+3)-rest-24-gap)/2;
+  const rows=Math.max(h<150?1:2,Math.round((h+gap)/(Math.max(100,frame)+gap)-.1));
+  list.style.setProperty('--rows',rows);list.style.setProperty('--rh',((h+gap)/rows-gap)+'px');
+}
+const listWatch=new ResizeObserver(fitList);listWatch.observe($('list'));
 const arcaneWatch=new ResizeObserver(alignArcanes);arcaneWatch.observe($('slots'));arcaneWatch.observe($('arcanes'));
 function setCoach(on){
   // measure, change the layout, then slide the slots and arcanes from where they were
@@ -409,7 +420,7 @@ function setCoach(on){
   if(on)drawCoach();else{coachNow=null;document.querySelectorAll('.ctag').forEach(x=>x.remove());drawChips(null);if(coachChip){coachChip='';renderList()}}
   if(calm)return;
   const ease={duration:320,easing:'cubic-bezier(.2,.7,.2,1)'};
-  moving.forEach((x,i)=>{const r=x.getBoundingClientRect(), d=was[i].left-r.left, y=was[i].top-r.top;if(d||y)x.animate([{transform:'translate('+d+'px,'+y+'px)'},{transform:'none'}],ease)});
+  moving.forEach((x,i)=>{const r=x.getBoundingClientRect();if(!r.width||!was[i].width)return;const d=was[i].left-r.left, y=was[i].top-r.top;if(d||y)x.animate([{transform:'translate('+d+'px,'+y+'px)'},{transform:'none'}],ease)});
   if(on)$('coach').animate([{transform:'translateX(110%)',opacity:0},{transform:'none',opacity:1}],ease);
 }
 function applyCoach(){

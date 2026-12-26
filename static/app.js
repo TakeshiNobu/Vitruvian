@@ -667,7 +667,7 @@ function card(s,i){
   d.dataset.i=i;
   d.onclick=()=>{sel=i;$('search').value='';$('type').value='';render();$('search').focus()};
   const cost=m&&s.kind!=='Arcane'?drain(s):null;
-  if(m)draggable(d,{id:s.id,from:i});
+  if(m){draggable(d,{id:s.id,from:i});popOn(d,m,s.rank)}
   dropTarget(d,i);removable(d,s,i);
   d.append(el('small',s.kind+(cost!==null?' · '+Math.abs(cost)+(cost<0?' gained':''):'')));
   if(m){const art=pic(m,'mimg');art.draggable=false;d.append(art,el('b',m.name),el('small',m.unreleased?'Never released, not counted':statsAt(m,s.rank).join(' · '),'stats'));
@@ -783,7 +783,7 @@ function render(){
   $('slots').replaceChildren(...B.slots.map((s,i)=>s.kind==='Arcane'||sideExilus(s)?null:card(s,i)).filter(Boolean));
   const side=[...B.slots.map((s,i)=>s.kind==='Arcane'?card(s,i):null),...B.slots.map((s,i)=>sideExilus(s)?card(s,i):null)].filter(Boolean);
   $('arcanes').replaceChildren(...side);$('arcanes').hidden=!side.length;
-  document.querySelector('.up').classList.toggle('noside',!side.length);document.querySelector('.up').classList.toggle('pet',isPet(B.cat));
+  document.querySelector('.up').classList.toggle('noside',!side.length);
   renderValence();renderEvoChip();renderStats();renderList();
 }
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:H,body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j};
