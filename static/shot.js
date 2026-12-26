@@ -98,7 +98,7 @@ function shotNames(){
 // ---------- reading each name on its own ----------
 // one picture with every name cut out, enlarged, and turned into dark letters on white
 function namesSheet(cv,cells,k){
-  const pad=60, names=cells.filter(c=>c.kind), wide=Math.max(...names.map(c=>c.w))*k+pad, cols=Math.max(1,Math.min(4,Math.floor(2500/wide))), out=el('canvas'), rows=cells.filter(c=>!c.kind).map(c=>[c]);
+  const pad=60, names=cells.filter(c=>c.kind), wide=Math.max(1,...names.map(c=>c.w))*k+pad, cols=Math.max(1,Math.min(4,Math.floor(2500/wide))), out=el('canvas'), rows=cells.filter(c=>!c.kind).map(c=>[c]);
   for(let i=0;i<names.length;i+=cols)rows.push(names.slice(i,i+cols));
   let y=pad;for(const r of rows){r.forEach((c,i)=>{c.sx=pad+i*wide;c.sy=y});y+=Math.max(...r.map(c=>c.h))*k+pad*2}
   out.width=Math.ceil(Math.max(cols*wide,...cells.map(c=>c.w*k+pad))+pad);out.height=Math.ceil(y);
@@ -114,8 +114,9 @@ function namesSheet(cv,cells,k){
 async function readCells(cv,cells,k){
   const lines=await readWords(namesSheet(cv,cells,k));
   for(const c of cells){c.lines=[];
-    for(const l of lines){const inside=l.words.filter(w=>{const [x,y]=mid(w);return x>=c.sx&&x<c.sx+c.w*k&&y>=c.sy&&y<c.sy+c.h*k&&/[a-z]/i.test(w.text)});
-      if(inside.length)c.lines.push({text:inside.map(w=>w.text).join(' '),...(b=>({x:c.x+(b.x-c.sx)/k,y:c.y+(b.y-c.sy)/k,w:b.w/k,h:b.h/k}))(around(inside))})}}
+    for(const l of lines){const inside=l.words.filter(w=>{const [x,y]=mid(w);return x>=c.sx&&x<c.sx+c.w*k&&y>=c.sy&&y<c.sy+c.h*k&&(!c.kind||/[a-z]/i.test(w.text))});
+      if(!inside.length)continue;const words=inside.map(w=>({text:w.text,x:c.x+(w.x-c.sx)/k,y:c.y+(w.y-c.sy)/k,w:w.w/k,h:w.h/k}));
+      c.lines.push({text:words.map(w=>w.text).join(' '),words,...around(words)})}}
 }
 
 // ---------- rank marks ----------
@@ -150,8 +151,7 @@ function countStones(cv,x,y,p,max){
 
 // ---------- the name and the numbers on the left ----------
 function activeTab(cv,g,lines){ // the config in use is the one that is underlined
-  if(!g.cap)return '';
-  const y=mid(g.cap)[1], from=g.x-.7*g.p, to=g.x+3.72*g.p, words=lines.flatMap(l=>l.words).filter(w=>Math.abs(mid(w)[1]-y)<.07*g.p&&w.x>from&&w.x+w.w<to).sort((a,b)=>a.x-b.x), tabs=[];
+  const y=g.y+SHOT.cap[1]*g.p, from=g.x-.7*g.p, to=g.x+3.72*g.p, words=lines.flatMap(l=>l.words).filter(w=>Math.abs(mid(w)[1]-y)<.07*g.p&&w.x>from&&w.x+w.w<to).sort((a,b)=>a.x-b.x), tabs=[];
   for(const w of words){const t=tabs.at(-1), last=t?.at(-1);last&&w.x-last.x-last.w<.07*g.p?t.push(w):tabs.push([w])}
   let best=null;
   for(const t of tabs){if(!t.some(w=>/[a-z0-9]/i.test(w.text)))continue;const b=around(t), at=pixels(cv,b.x,b.y,b.w,.2*g.p);let line=0;
@@ -161,8 +161,8 @@ function activeTab(cv,g,lines){ // the config in use is the one that is underlin
   return best?.line>40?best.text.slice(0,30):'';
 }
 function shotStats(g,lines){
-  const out={};if(!g.cap)return out;
-  const words=lines.flatMap(l=>l.words).filter(w=>w.x>g.cap.x-.05*g.p&&w.x<g.x-.44*g.p);
+  const out={};
+  const words=lines.flatMap(l=>l.words).filter(w=>w.x>g.x+(SHOT.cap[0]-.06)*g.p&&w.x<g.x-.44*g.p);
   for(const k of ['Duration','Efficiency','Range','Strength']){const w=words.find(x=>alike(letters(x.text),letters(k))>=.8);if(!w)continue;
     const v=words.find(x=>x!==w&&x.x>w.x+w.w&&Math.abs(mid(x)[1]-mid(w)[1])<.6*w.h&&/^\d{1,3}\s?[%\u00b0]?/.test(x.text)&&/\d{2,}/.test(x.text)), n=v&&/^(\d{1,3})\s?%/.exec(v.text);if(n)out['Ability '+k]=+n[1]}
   return out;
@@ -181,11 +181,21 @@ async function readShot(cv){
   if(title){title.w=Math.min(cv.width-title.x,2.6*p);title.h=Math.min(cv.height-title.y,2*top.h)}
   await readCells(cv,title&&title.w>9&&title.h>9?[title,...inside]:inside,Math.max(1,Math.min(3,490/p)));
 
-  // whose build it is
+  // whose build it is, what the config is called and the ability numbers
   const gear=[...all(['Warframes']),...all(['Primary','Secondary','Melee','Sentinels','Pets','SentinelWeapons','Archwing','Necramechs','Arch-Gun','Arch-Melee'])];
-  const runs=new Set();for(const l of [...(title?.lines||[]),...(top?[top]:[])]){const w=l.text.replace(/^.*upgrades?/i,'').replace(/[\[({].*$/,'').split(/[\s\/|]+/).filter(x=>letters(x)&&!/unranked/i.test(x));
-    for(let i=0;i<Math.min(3,w.length);i++)for(let n=1;n<=5;n++)runs.add(letters(w.slice(i,i+n).join('')))}
-  let who=null;for(const t of runs)if(t.length>2)for(const o of gear){const sure=alike(t,letters(o.name))+.004*Math.min(t.length,20);if(!who||sure>who.sure)who={...o,sure}} // the longest name wins a tie: Nova Prime, not Nova
+  const whose=from=>{const runs=new Set();
+    for(const l of from){const w=l.text.replace(/^.*upgrades?/i,'').replace(/[\[({].*$/,'').split(/[\s\/|]+/).filter(x=>letters(x)&&!/unranked/i.test(x));
+      for(let i=0;i<Math.min(3,w.length);i++)for(let n=1;n<=w.length-i&&n<30;n++)runs.add(letters(w.slice(i,i+n).join('')))}
+    let best=null;for(const t of runs)if(t.length>2)for(const o of gear){const sure=alike(t,letters(o.name))+.004*Math.min(t.length,20);if(!best||sure>best.sure)best={...o,sure}} // the longest name wins a tie: Nova Prime, not Nova
+    return best};
+  let who=whose([...(title?.lines||[]),...(top?[top]:[])]), name=activeTab(cv,g,lines), stats=shotStats(g,lines);
+  if(!(who?.sure>=.84)||!name||Object.keys(stats).length<4){ // thin letters on a busy background: cut those parts out too
+    const part=(x0,x1,y0,y1)=>{const x=Math.max(0,g.x+x0*p), y=Math.max(0,g.y+y0*p);return {x,y,w:Math.min(cv.width,g.x+x1*p)-x,h:Math.min(cv.height,g.y+y1*p)-y}};
+    const parts=[part(-4,.4,-.95,-.68),part(-.7,3.72,-.63,-.47),part(-2.56,-.85,-.45,.75)].filter(c=>c.w>20&&c.h>10);
+    if(parts.length){await readCells(cv,parts,Math.max(1,Math.min(3,490/p)));
+      const more=parts.flatMap(c=>c.lines), w2=whose(more.filter(l=>l.y<g.y-.65*p));if(w2&&!(who?.sure>=w2.sure))who=w2;
+      name||=activeTab(cv,g,more);stats={...shotStats(g,more),...stats}}
+  }
   if(who?.sure>=.84&&who.cat!=='Warframes')throw Error('That looks like '+who.name+'. Only Warframe builds can be read from a picture for now.');
   let frame=who?.sure>=.7&&who.cat==='Warframes'?who.name:'', frameSure=!!frame&&who.sure>=.84;
   // augments say which frame it is when the title does not
@@ -201,7 +211,7 @@ async function readShot(cv){
   if(again.length){await readCells(cv,again,Math.max(1,Math.min(2.2,330/p)));
     for(const c of again){const i=cells.indexOf(c), s=readSlot([soft,f],c,p,frame,true);if(s.sure>slots[i].sure)slots[i]=s}}
   if(!frameSure&&!slots.some(s=>s.sure>=.86))throw Error(NOSLOTS);
-  return {frame,frameSure,name:activeTab(cv,g,lines),stats:shotStats(g,lines),slots};
+  return {frame,frameSure,name,stats,slots};
 }
 function readSlot([soft,f],c,p,frame,seen){
   const s={kind:c.kind,id:null,rank:0,sure:0,check:!seen,why:seen?'':'Outside the picture',cut:null,guess:[]};if(!seen)return s;
