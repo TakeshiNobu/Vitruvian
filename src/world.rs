@@ -37,7 +37,10 @@ fn words(path: &str) -> String {
 fn named(table: &str, key: &str) -> String {
     names()[table][key].as_str().map(String::from).unwrap_or_else(|| words(key))
 }
-fn item(path: &str) -> String { named("items", &path.replace("/StoreItems", "")) }
+/// The shop's name for an item, turned into the item's own: "/Lotus/StoreItems/Upgrades/..." is "/Lotus/Upgrades/...".
+pub(crate) fn goods(path: &str) -> String { path.replacen("/Lotus/StoreItems/", "/Lotus/", 1) }
+pub(crate) fn has_name(id: &str) -> bool { names()["items"][id].is_string() }
+fn item(path: &str) -> String { named("items", &goods(path)) }
 fn mission(key: &str) -> String { named("missions", key) }
 fn node(key: &str) -> (String, String, String) {
     let n = &names()["nodes"][key];
@@ -98,7 +101,7 @@ pub fn read(raw: &Value, now: i64) -> Option<Value> {
     let traders: Vec<Value> = list(&raw["VoidTraders"]).iter().map(|t| json!({
         "character": text(&t["Character"]).replace("Baro'Ki Teel", "Baro Ki'Teer"), "location": node(text(&t["Node"])).0,
         "activation": iso(&t["Activation"]), "expiry": iso(&t["Expiry"]),
-        "inventory": list(&t["Manifest"]).iter().map(|i| json!({"item": item(text(&i["ItemType"])), "ducats": i["PrimePrice"], "credits": i["RegularPrice"]})).collect::<Vec<_>>()})).collect();
+        "inventory": list(&t["Manifest"]).iter().map(|i| json!({"uniqueName": goods(text(&i["ItemType"])), "limit": i["Limit"], "item": item(text(&i["ItemType"])), "ducats": i["PrimePrice"], "credits": i["RegularPrice"]})).collect::<Vec<_>>()})).collect();
 
     // Every syndicate that has jobs is passed on, so new ones (such as Tau) appear without an app update.
     let bounties: Vec<Value> = list(&raw["SyndicateMissions"]).iter().filter(|s| !list(&s["Jobs"]).is_empty()).map(|s| {

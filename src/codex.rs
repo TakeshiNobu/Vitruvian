@@ -615,9 +615,74 @@ pub fn entry(store: &Store, file: &str, name: &str) -> Res<Value> {
     Ok(Value::Object(x))
 }
 
+/// Two things the data has no picture of: the blueprint for a quest, and Baro's own mystery box.
+const PINNED: [(&str, &str, &str); 2] = [
+    ("/Lotus/Types/Keys/MummyQuestKeyBlueprint", "imageName", "MummyQuestKeyChain.png"),
+    ("/Lotus/Types/BoosterPacks/BaroTreasureBox", "art", "https://wiki.warframe.com/images/VoidSurplus.png?8331f"),
+];
+
+/// A small index of what a trader can sell: item id to [name, picture, data file, type].
+pub fn pictures<'a>(files: impl Iterator<Item = (&'a str, &'a Value)>) -> Value {
+    let mut out = Map::new();
+    for (file, rows) in files.filter(|f| !matches!(f.0, "Enemy" | "Components")) {
+        for x in list(rows) {
+            let (id, image) = (text(x, "uniqueName"), text(x, "imageName"));
+            if id.is_empty() || image.is_empty() || out.contains_key(id) { continue; }
+            out.insert(id.into(), json!([entry_name(file, x), image, file, text(x, "type")]));
+        }
+    }
+    Value::Object(out)
+}
+
+/// The groups his stock is shown under.
+fn shelf(file: &str, kind: &str) -> &'static str {
+    match file {
+        "Mods" => "Mods",
+        "Arcanes" => "Arcanes",
+        "Primary" | "Secondary" | "Melee" | "Arch-Gun" | "Arch-Melee" | "SentinelWeapons" => "Weapons",
+        "Relics" => "Relics",
+        "Skins" if matches!(kind, "Ship Decoration" | "Themes" | "Theme Background" | "Note Packs") => "Decorations",
+        "Skins" | "Glyphs" | "Sigils" => "Cosmetics",
+        _ => "Other",
+    }
+}
+
+pub struct Stock { when: Option<std::time::SystemTime>, ids: Vec<String>, found: Vec<Map<String, Value>> }
+
+/// Add picture, group and codex page to a trader's stock. `index` is only read when the stock or the data changed.
+pub fn picture(trader: &mut Value, memo: &mut Option<Stock>, when: Option<std::time::SystemTime>, index: impl FnOnce() -> Value) {
+    let Some(stock) = trader.get_mut("inventory").and_then(Value::as_array_mut).filter(|s| !s.is_empty()) else { return };
+    let ids: Vec<String> = stock.iter().map(|i| crate::world::goods(text(i, "uniqueName"))).collect();
+    if !memo.as_ref().is_some_and(|m| m.when == when && m.ids == ids) {
+        let index = index();
+        let found = ids.iter().map(|id| {
+            let mut o = Map::new();
+            let x = &index[id.as_str()];
+            let at = |i: usize| x[i].as_str().unwrap_or("");
+            let file = at(2);
+            o.insert("group".into(), shelf(file, at(3)).into());
+            if x.is_array() {
+                o.insert("imageName".into(), x[1].clone());
+                o.insert("kind".into(), x[3].clone());
+                if file == "Relics" { o.insert("item".into(), format!("{} Relic", at(0)).into()); }
+                else if !crate::world::has_name(id) { o.insert("item".into(), x[0].clone()); }
+                if CATEGORIES.iter().any(|c| c.2.contains(&file)) {
+                    o.insert("page".into(), json!({"file": file, "name": x[0]}));
+                }
+            }
+            if let Some((_, field, url)) = PINNED.iter().find(|p| p.0 == id) { o.insert((*field).into(), (*url).into()); }
+            o
+        }).collect();
+        *memo = Some(Stock { when, ids, found });
+    }
+    for (item, more) in stock.iter_mut().zip(memo.iter().flat_map(|m| &m.found)) {
+        if let Some(o) = item.as_object_mut() { o.extend(more.clone()); }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{companion_fits, entries, group, list, stances, text, unreleased, with_wiki, ENEMIES, FACTIONS};
+    use super::{companion_fits, entries, group, picture, pictures, list, stances, text, unreleased, with_wiki, ENEMIES, FACTIONS};
     use serde_json::json;
 
     #[test]
@@ -641,6 +706,30 @@ mod tests {
         assert_eq!(text(find("Not On The Wiki"), "type"), "Grineer");
         assert_eq!(group("Enemy", find("Scaldra Eradicator")), "Scaldra"); // a faction the download does not have
         assert_eq!(list(&rows).iter().filter(|x| x["name"] == "Lancer").count(), 1);
+    }
+
+    #[test]
+    fn baros_stock_gets_pictures() {
+        let mods = json!([{"uniqueName": "/Lotus/Upgrades/Mods/Reach", "name": "Primed Reach", "imageName": "reach.jpg", "type": "Melee Mod"}]);
+        let relics = json!([{"uniqueName": "/Lotus/Types/A2", "name": "Axi A2 Intact", "imageName": "axi.png", "type": "Relic"}]);
+        let skins = json!([{"uniqueName": "/Lotus/Types/Floof", "name": "Test Floof", "imageName": "floof.png", "type": "Ship Decoration"}]);
+        let index = pictures([("Mods", &mods), ("Relics", &relics), ("Skins", &skins)].into_iter());
+        let fresh = || json!({"inventory": [{"uniqueName": "/Lotus/StoreItems/Upgrades/Mods/Reach", "item": "Reach"}, {"uniqueName": "/Lotus/Types/A2", "item": "A2"},
+            {"uniqueName": "/Lotus/Types/Floof", "item": "Floof"}, {"uniqueName": "/Lotus/Types/BrandNew", "item": "Brand New"}, {"item": "No id"}]});
+        let (mut memo, mut t) = (None, fresh());
+        picture(&mut t, &mut memo, None, || index.clone());
+        let got = |i: usize, k: &str| t["inventory"][i][k].as_str().unwrap_or("").to_string();
+        assert_eq!((got(0, "imageName"), got(0, "group")), ("reach.jpg".into(), "Mods".into()));
+        assert_eq!((got(1, "item"), t["inventory"][1]["page"]["name"].as_str()), ("Axi A2 Relic".into(), Some("Axi A2")));
+        assert_eq!((got(2, "group"), got(2, "item"), t["inventory"][2]["page"].is_null()), ("Decorations".into(), "Test Floof".into(), true));
+        assert_eq!((got(3, "item"), got(3, "group")), ("Brand New".into(), "Other".into())); // newer than our data: still listed
+        let mut again = fresh();
+        picture(&mut again, &mut memo, None, || panic!("the index is read once per visit"));
+        assert_eq!(again, t);
+        // some items really do live in a folder called StoreItems: only the shop's own prefix comes off, however often it is asked
+        assert_eq!(crate::world::goods(&crate::world::goods("/Lotus/StoreItems/Types/StoreItems/Glyph")), "/Lotus/Types/StoreItems/Glyph");
+        let mut away = json!({"inventory": []});
+        picture(&mut away, &mut None, None, || panic!("nothing to look up"));
     }
 
     #[test]
