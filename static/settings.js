@@ -26,7 +26,7 @@ $('settings').onclick=e=>{if(e.target===$('settings'))$('settings').close()}; //
 
 async function renderVersion(){
   const j=await(await fetch('/api/about')).json();
-  $('appver').textContent='Version '+j.app;$('ver').textContent=j.data?'Version '+j.data:'Not downloaded yet';
+  $('appver').replaceChildren('Version '+j.app,el('small','Beta','beta'));$('ver').textContent=j.data?'Version '+j.data:'Not downloaded yet';
   $('checked').textContent=j.checked?'Last checked '+new Date(j.checked*1000).toLocaleString():'';
 }
 $('update').addEventListener('click',()=>setTimeout(renderVersion,4000));
