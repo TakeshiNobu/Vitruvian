@@ -162,7 +162,8 @@ function totals(build){
     }
   };
   const elements=[], phys=[];
-  const notePhys=before=>{for(const p of ['Impact','Puncture','Slash'])if((t[p]||0)>(before[p]||0)&&!phys.includes(p))phys.push(p)};
+  // which physical types mods change, in order: only those join Tau. A riven's minus counts too, as long as some of the type is left
+  const notePhys=before=>{for(const p of ['Impact','Puncture','Slash'])if((t[p]||0)!==(before[p]||0)&&!phys.includes(p))phys.push(p)};
   for(const s of build.slots){const m=find(s.id); if(!m)continue;
     if(m.unreleased){skipped.push(m.name+' was never released in the game, so it is not counted');continue}
     const posture=s.kind==='Stance'&&!!clawsOf(build);

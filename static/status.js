@@ -126,7 +126,7 @@ function statusHow(k,roles){
   if(k==='tau')return 'Add a Sensate mod, with no Impact, Puncture or Slash mod on the weapon.';
   const p=PAIR[k];if(!p)return ['impact','puncture','slash'].includes(k)?'Use a weapon that already deals '+cap1(k)+'.':'Add '+aMod(k)+' to a weapon.';
   if(p[1]==='tau')for(const r of roles){const c=results(build(r))?.calc;
-    if(c?.t['Tau Damage']&&c.t[cap1(p[0])]>0)return build(r).item+' has both mods, but the weapon itself does not deal '+cap1(p[0])+', so they cannot combine.'}
+    if(c?.t['Tau Damage']&&c.t[cap1(p[0])])return build(r).item+' has both mods, but the weapon itself does not deal '+cap1(p[0])+', so they cannot combine.'}
   if(p[1]==='tau')return 'Use a weapon that already deals '+cap1(p[0])+', then add '+aMod(p[0])+' and a Sensate (Tau) mod.';
   for(const r of roles){const c=results(build(r))?.calc;if(!c||!p.every(e=>elementFrom(build(r),c,e).length))continue;
     return build(r).item+' has '+p.map(cap1).join(' and ')+', but they are pairing with other elements first. Move their mods next to each other.'}
