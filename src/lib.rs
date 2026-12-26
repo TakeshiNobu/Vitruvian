@@ -256,6 +256,12 @@ impl Store {
                 self.write(&file, serde_json::to_string_pretty(&body)?.as_bytes())?;
                 Ok(json!({"ok": true, "name": name}))
             }
+            "/api/add" => { // a build from someone else: always a new file, whatever it is called
+                let name = Self::free_name(&builds, codex::text(&body, "name"));
+                body.as_object_mut().ok_or("bad build")?.insert("name".into(), name.clone().into());
+                self.write(&builds.join(format!("{name}.json")), serde_json::to_string_pretty(&body)?.as_bytes())?;
+                Ok(json!({"ok": true, "name": name}))
+            }
             "/api/delete" => {
                 let name = slug(codex::text(&body, "name"))?;
                 let (file, trash) = (builds.join(format!("{name}.json")), builds.join("history"));
@@ -278,6 +284,15 @@ impl Store {
             }
             _ => Err("not found".into()),
         }
+    }
+
+    /// The name, or the name with a number behind it when that file exists. Short enough that saving it again keeps the number.
+    fn free_name(builds: &std::path::Path, name: &str) -> String {
+        let name: String = slug(name).unwrap_or_else(|_| "Shared loadout".into()).chars().take(54).collect();
+        let mut name = name.trim().to_string();
+        let device = name.to_ascii_uppercase(); // Windows keeps these names for itself, with any ending
+        if ["CON", "PRN", "AUX", "NUL"].contains(&device.as_str()) || (device.chars().count() == 4 && (device.starts_with("COM") || device.starts_with("LPT"))) { name += " build"; }
+        (1..).map(|n| if n == 1 { name.clone() } else { format!("{name} {n}") }).find(|n| !builds.join(format!("{n}.json")).exists()).expect("a free name")
     }
 
     /// Answer one request from the app's own window.
@@ -379,6 +394,29 @@ mod tests {
         assert!(store.rivens().as_array().unwrap().is_empty());
         assert_eq!(std::fs::read_dir(root.join("builds").join("history")).unwrap().count(), 1); // the deleted one can be put back
         assert_eq!(store.builds().as_array().unwrap().len(), 1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_shared_build_never_replaces_one_of_yours() {
+        let root = std::env::temp_dir().join(format!("vitruvian-shared-{}", std::process::id()));
+        let store = Store::new(root.clone());
+        let send = |path: &str, v: serde_json::Value| {
+            let r = store.handle("POST", path, "", true, v.to_string().as_bytes());
+            assert_eq!(r.code, 200);
+            serde_json::from_slice::<serde_json::Value>(&r.body).unwrap()["name"].as_str().unwrap_or("").to_string()
+        };
+        send("/api/save", json!({"name": "Nova", "mine": true}));
+        assert_eq!(send("/api/add", json!({"name": "Nova"})), "Nova 2");
+        assert_eq!(send("/api/add", json!({"name": "../Nova"})), "Nova 3");
+        assert_eq!(send("/api/add", json!({"name": "??"})), "Shared loadout");
+        assert_eq!(send("/api/add", json!({"name": "con"})), "con build");
+        let long = "x".repeat(80);
+        send("/api/save", json!({"name": long, "mine": true}));
+        send("/api/add", json!({"name": long}));
+        let second = send("/api/add", json!({"name": long}));
+        assert_eq!(send("/api/save", json!({"name": second})), second); // saving it again hits the same file, not yours
+        assert_eq!(store.builds().as_array().unwrap().iter().filter(|b| b["mine"] == true).count(), 2);
         std::fs::remove_dir_all(root).unwrap();
     }
 

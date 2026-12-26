@@ -54,8 +54,9 @@ function readRiven(x){
   const stats=x.stats.slice(0,4).map(s=>({tag:String(s?.tag||''),label:String(s?.label||'').slice(0,80),unit:['%','s','x'].includes(s?.unit)?s.unit:'',v:Math.abs(+s?.v),...(s?.bad?{bad:true}:{})})).filter(s=>s.label&&Number.isFinite(s.v));
   if(!stats.length)return null;
   const rank=Number.isInteger(x.rank)?Math.min(RIVEN_TOP,Math.max(0,x.rank)):RIVEN_TOP;
-  return {id:x.id,weapon:x.weapon.slice(0,60),cat:x.cat,name:String(x.name||'Riven').slice(0,40),polarity:['madurai','naramon','vazarin'].includes(x.polarity)?x.polarity:'madurai',rank,stats};
+  return {id:x.id,weapon:x.weapon.slice(0,60),cat:x.cat,name:String(x.name||'Riven').slice(0,40),polarity:['madurai','naramon','vazarin'].includes(x.polarity)?x.polarity:'madurai',rank,stats,...(x.shared===true?{shared:true}:{})};
 }
+const rivenId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 async function loadRivens(){
   const list=await(await fetch('/api/rivens')).json();
   RIVENS=list.map(readRiven).filter(Boolean).map(asMod);
@@ -98,7 +99,7 @@ function rivenScreen(){
 function rivenCard(m,rank){
   const c=el('div',null,'rivface Riven'), art=pic(m,'rivart'), top=el('span',null,'drain');
   top.append(String(m.baseDrain+rank),polGlyph(m.polarity));
-  c.append(art,top,el('b',m.name),...m.levelStats[rank].stats.map((t,i)=>el('span',t,m.riven.stats[i].bad?'rivbad':'')),el('small','Rank '+rank,'dim'));
+  c.append(art,top,el('b',m.name),...m.levelStats[rank].stats.map((t,i)=>el('span',t,m.riven.stats[i].bad?'rivbad':'')),el('small','Rank '+rank+(m.riven.shared?' \u00b7 from a shared build':''),'dim'));
   return c;
 }
 async function rivenDelete(m){
@@ -149,7 +150,7 @@ function rivenEditor(m){
       l.stat=stat;if(stat)out.push({l,stat,s:{tag:stat.tag,label:stat.label,unit:stat.unit,v,...(l.neg?{bad:true}:{})}})}
     const made=rivenName(out.filter(x=>!x.l.neg).map(x=>x.stat));
     return {r,out,made,full:out.length>0&&out.some(x=>!x.l.neg)&&out.every(x=>x.s.v>0),
-      riven:{id:old?.id||'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),weapon,cat,name:name.value.trim()||made||'Riven',polarity:pol,rank:r,stats:out.filter(x=>x.s.v>0).map(x=>x.s)}};
+      riven:{id:old?.id||rivenId(),weapon,cat,name:name.value.trim()||made||'Riven',polarity:pol,rank:r,stats:out.filter(x=>x.s.v>0).map(x=>x.s)}};
   };
   const draw=()=>{
     const chosen=lines.map(l=>l.pick.value||l.want);

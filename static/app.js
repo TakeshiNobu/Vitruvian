@@ -662,14 +662,21 @@ async function loadData(){
   D=data;HELM=helm;STATS=stats;EVOS=evos.weapons; // swapped in together, so nothing is drawn from half-loaded data
   prep();$('ver').textContent='Data '+(D.version||'missing')}
 async function refresh(){await loadData();if(typeof findReset==='function')findReset();if(typeof badge==='function')badge()}
-async function loadSaved(){saved=await(await fetch('/api/builds')).json();await loadRivens();$('builds').replaceChildren(new Option('Load saved…',''),...saved.map((b,i)=>new Option(b.name,i)))}
+async function loadSaved(){saved=await(await fetch('/api/builds')).json();await loadRivens();$('builds').replaceChildren(new Option('Load saved…',''),...savedOptions())}
+// your own first; builds added from a share code sit in a group of their own
+function savedOptions(){
+  const all=saved.map((b,i)=>[b,new Option(b.name,i)]), mine=all.filter(([b])=>!b.shared).map(x=>x[1]), theirs=all.filter(([b])=>b.shared).map(x=>x[1]);
+  if(!theirs.length)return mine;
+  const group=(label,list)=>{const g=el('optgroup');g.label=label;g.append(...list);return g};
+  return [...(mine.length?[group('My loadouts',mine)]:[]),group('Shared with me',theirs)];
+}
 const okBuild=b=>b&&CATS.includes(b.cat)&&Array.isArray(b.slots)&&typeof b.custom==='string'&&D[b.cat].some(x=>x.name===b.item);
 function open_(data){
   if(data.items){ // full loadout
     const ok=Object.entries(data.items).filter(([r,e])=>ROLES[r]&&e.configs?.length>=1&&e.configs.length<=20&&e.configs.every(okBuild)&&Number.isInteger(e.active)&&e.configs[e.active]);
     if(!ok.length)throw Error('nothing usable in that file');
-    L={name:String(data.name||'Imported'),focus:String(data.focus||''),items:Object.fromEntries(structuredClone(ok))};
-    for(const e of Object.values(L.items)){e.configs=e.configs.map(normalize);e.names=(Array.isArray(e.names)?e.names:[]).map(n=>n?String(n).slice(0,30):'')}
+    L={name:String(data.name||'Imported'),focus:String(data.focus||''),items:Object.fromEntries(structuredClone(ok)),...(data.shared===true?{shared:true}:{})};
+    for(const e of Object.values(L.items)){e.configs=e.configs.map(normalize).map(settleCodes);e.names=(Array.isArray(e.names)?e.names:[]).map(n=>n?String(n).slice(0,30):'')}
   }else{ // single build saved by the first version
     if(!okBuild(data))throw Error('not a build file');
     const r=Object.keys(ROLES).find(r=>ROLES[r][1].includes(data.cat));
@@ -683,14 +690,15 @@ const markClean=()=>{cleanCopy=JSON.stringify(L);paintName()};
 const dirty=()=>JSON.stringify(L)!==cleanCopy;
 const remember=name=>{try{name?localStorage.setItem('lastloadout',name):localStorage.removeItem('lastloadout')}catch{}};
 const lastLoadout=()=>{try{return localStorage.getItem('lastloadout')}catch{return null}};
-function paintName(){$('lname').replaceChildren(el('b',L.name),...(dirty()?[el('small','unsaved changes','dim')]:[]))}
+function paintName(){$('lname').replaceChildren(el('b',L.name),...(L.shared?[el('small','shared with me','sharedtag')]:[]),...(dirty()?[el('small','unsaved changes','dim')]:[]))}
 const taken=(name,mine)=>name.toLowerCase()!==mine.toLowerCase()&&saved.find(b=>b.name.toLowerCase()===name.toLowerCase());
 async function save(){
   const name=await ask({title:'Save loadout',label:'Loadout name',value:L.name,ok:'Save',
-    hint:v=>{const t=saved.find(b=>b.name.toLowerCase()===v.toLowerCase());return t?'Replaces your saved "'+t.name+'". The previous copy is kept in builds/history.':'Saves as a new loadout.'}});
+    hint:v=>{const t=saved.find(b=>b.name.toLowerCase()===v.toLowerCase());return t?'Replaces your saved "'+t.name+'". The previous copy is kept in builds/history.':L.shared?'Saves a copy of your own. The shared one stays as it is.':'Saves as a new loadout.'}});
   if(!name)return false;
-  const was=L.name;
-  try{L.name=name;const j=await post('/api/save',L);L.name=j.name;await loadSaved();markClean();remember(j.name);say('Saved '+j.name);return true}catch(e){L.name=was;say(e.message);return false}
+  const was=L.name, shared=L.shared;
+  if(shared&&name.toLowerCase()!==was.toLowerCase())delete L.shared;
+  try{L.name=name;const j=await post('/api/save',L);L.name=j.name;await loadSaved();markClean();remember(j.name);say('Saved '+j.name);return true}catch(e){L.name=was;if(shared)L.shared=true;say(e.message);return false}
 }
 $('save').onclick=$('save2').onclick=save;
 $('rename').onclick=async()=>{
