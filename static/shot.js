@@ -129,7 +129,7 @@ function countLit(v,least){
 }
 // try the marks a pixel or two around where they should be, and keep the place where they stand out most
 function bestPlace(p,far,score){
-  let best=null;for(let dy=-far;dy<=far+1e-6;dy+=.003)for(let dx=-.012;dx<=.0121;dx+=.003){const r=score(dx*p,dy*p);if(!best||r.s>best.s)best=r}return best.v;
+  let best=null;for(let dy=-far;dy<=far+1e-6;dy+=.003)for(let dx=-.015;dx<=.0151;dx+=.003){const r=score(dx*p,dy*p);if(!best||r.s>best.s)best=r}return best.v;
 }
 // a mod's lit dots glow in a color, the ones still to come are small gray stars
 function countDots(cv,x,y,p,max){
@@ -218,10 +218,12 @@ function readSlot([soft,f],c,p,frame,seen){
   const s={kind:c.kind,id:null,rank:0,sure:0,check:!seen,why:seen?'':'Outside the picture',cut:null,guess:[]};if(!seen)return s;
   const arc=c.kind==='Arcane';
   s.cut=[c.cx-.47*p,c.cy-(arc?.205:.235)*p,.94*p,.47*p]; // the piece of the picture to show beside it
-  const text=c.lines.map(l=>l.text).join(' ');s.said=[text,f,p,c.cx,c.cy];
+  const text=c.lines.map(l=>l.text).join(' ');
   const got=closest(c.lines,fitting(frame,c.kind));s.guess=got.slice(0,5).map(x=>x.m.uniqueName);
-  if(got[0]?.sure>=.7&&!(arc&&alike(letters(text),'emptyarcaneslot')>.6)){
-    const {m,sure,lines}=got[0], max=m.levelStats.length-1, n=arc?countStones(soft,c.cx*f,(c.cy+(SHOT.stones[0]+(lines.length-1)*.083)*p)*f,p*f,max):countDots(soft,c.cx*f,c.cy*f,p*f,max);
+  // half a name is enough for a guess when no other name comes close, but it gets an outline
+  if((got[0]?.sure>=.7||(got[0]?.sure>=.55&&got[0].sure-(got[1]?.sure||0)>.12))&&!(arc&&alike(letters(text),'emptyarcaneslot')>.6)){
+    const {m,sure,lines}=got[0], max=m.levelStats.length-1, off=mid(around(lines))[0]-c.cx, cx=sure>=.95&&Math.abs(off)<.06*p?c.cx+off:c.cx; // the marks sit right under the middle of the name
+    const n=arc?countStones(soft,cx*f,(c.cy+(SHOT.stones[0]+(lines.length-1)*.083)*p)*f,p*f,max):countDots(soft,cx*f,c.cy*f,p*f,max);
     s.id=m.uniqueName;s.rank=n.rank;s.sure=sure;s.unclear=sure<.86;s.marks=n.v;s.check=sure<.86||!n.sure;s.why=sure<.86?'Is this the right name?':n.sure?'':'Check the rank';
   }else if(!arc&&(letters(text).length>3||countDots(soft,c.cx*f,c.cy*f,p*f,10).v.filter(v=>v>95).length>1)){
     const riven=/riven/i.test(text);s.check=s.unclear=true;s.why='Could not read this one'+(riven?'. Rivens do not go on Warframes':'')}

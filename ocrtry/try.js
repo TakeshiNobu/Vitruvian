@@ -7,9 +7,9 @@ const ART='https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img
  let bad=0,all=0,flag=0,quiet=0;
  const frames=['Mesa Prime','Nova Prime','Ash','Saryn Prime','Wisp','Rhino Prime','Excalibur Umbra','Volt'];
  const sizes=[[3440,1440,1],[1920,1080,.75],[2560,1440,1],[1600,900,.625]];
- for(let n=0;n<8;n++){const [w,h,sc]=sizes[n%4], dark=n%2===(n>3?0:1);
+ for(let n=0;n<20;n++){const [w,h,sc]=sizes[n%4], dark=n%2===(Math.floor(n/4)%2?0:1);
   const want=await p.evaluate(([f,n])=>{let s=n*7919+13;const rnd=k=>{s=(s*1103515245+12345)%2147483648;return Math.floor(s/65536)%k};
-   const used=[];return {f,slots:['Aura','Exilus',...Array(8).fill('Mod'),'Arcane','Arcane'].map(k=>{let l=fitting(f,k).filter(m=>!used.some(u=>same(u,m)));const m=l[rnd(l.length)];used.push(m);const max=m.levelStats.length-1;return {k,name:m.name,id:m.uniqueName,img:m.imageName,max,rank:rnd(3)?max:rnd(max+1),r:m.rarity}})}},[frames[n],n]);
+   const used=[];return {f,slots:['Aura','Exilus',...Array(8).fill('Mod'),'Arcane','Arcane'].map(k=>{let l=fitting(f,k).filter(m=>!used.some(u=>same(u,m)));const m=l[rnd(l.length)];used.push(m);const max=m.levelStats.length-1;return {k,name:m.name,id:m.uniqueName,img:m.imageName,max,rank:rnd(3)?max:rnd(max+1),r:m.rarity}})}},[frames[n%8],n]);
   const q=await b.newPage({viewport:{width:w,height:h}});
   const P=326.3*sc, X=(w/2)-(1720-1322)*sc, Y=335*sc, R=.555*P;
   const ink=dark?'#e8e4d8':'#22332b', back=dark?'#10161c':'#d6e0e0';
@@ -41,6 +41,6 @@ const ART='https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img
   console.log(`== ${n} ${w}x${h} ${dark?'dark':'light'} ${Date.now()-t} ms: want ${want.f}, got ${got.f} sure=${got.fs} name="${got.n}" ${JSON.stringify(got.st)} ${got.err||''}`);
   console.log('   '+said.filter(x=>/grad|effic|%|\[|0\/0/i.test(x)||/^\d+/.test(x)).join(' ; ').slice(0,300));let miss=0;
   for(const [i,m] of want.slots.entries()){all++;const g=got.s?.[i];if(g?.check)flag++;if(!g||g.id!==m.id||g.rank!==m.rank){bad++;miss=1;if(!g?.check)quiet++;console.log('   WRONG',m.k,m.name,m.rank+'/'+m.max,'->',g&&JSON.stringify(g))}}
-  if(miss){const i=want.slots.findIndex((m,i)=>got.s?.[i]?.id!==m.id||got.s?.[i]?.rank!==m.rank);const c=await p.evaluate(async([s,i,cut])=>{const cv=await shotCanvas(await(await fetch('data:image/png;base64,'+s)).blob());const o=el('canvas');o.width=cut[2];o.height=cut[3];o.getContext('2d').drawImage(cv,-cut[0],-cut[1]);return o.toDataURL('image/webp',.9)},[png.toString('base64'),i,got.s[i].cut]);console.log('CUT'+n+' '+c+' '+JSON.stringify(got.s[i].lines))}
+  if(miss){const i=want.slots.findIndex((m,i)=>got.s?.[i]?.id!==m.id||got.s?.[i]?.rank!==m.rank);const c=await p.evaluate(async([s,i,cut])=>{const cv=await shotCanvas(await(await fetch('data:image/png;base64,'+s)).blob());const o=el('canvas');o.width=cut[2];o.height=cut[3];o.getContext('2d').drawImage(cv,-cut[0],-cut[1]);return o.toDataURL('image/webp',.9)},[png.toString('base64'),i,got.s[i].cut]);console.log('CUT'+n+' '+c)}
  }
  console.log(`${all-bad} of ${all} right, ${flag} flagged, ${quiet} wrong without a flag`);await b.close()})().catch(e=>{console.log(e);process.exit(1)});

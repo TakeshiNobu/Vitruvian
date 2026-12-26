@@ -18,6 +18,7 @@ pub type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 const SOURCE: &str = "https://registry.npmjs.org/@wfcd/items/latest"; // community game database
 const FILES: [&str; 11] = ["Warframes", "Primary", "Secondary", "Melee", "Arch-Gun", "Arch-Melee", "SentinelWeapons", "Sentinels", "Pets", "Mods", "Arcanes"];
+const SHOP: [&str; 4] = ["Skins", "Glyphs", "Sigils", "Quests"]; // read once per update for Baro's pictures, not kept
 const LIVE: &str = "https://api.warframestat.us/pc?language=en";
 pub const SHOT_LIMIT: usize = 80_000_000; // a pasted screenshot; everything else the page sends is small
 const DROP: [&str; 2] = ["patchlogs", "description_long"]; // never stored
@@ -48,12 +49,13 @@ pub struct Store {
     updating: Mutex<()>,
     writing: Mutex<()>,
     live: Mutex<Option<(f64, bool, Value)>>,
+    stock: Mutex<Option<codex::Stock>>, // Baro's items with their pictures, so the index is read once per visit
     noted: Mutex<(f64, Option<String>)>, // last patch notes request, and what went wrong
     pub(crate) names: Mutex<Option<(Vec<Option<SystemTime>>, Arc<HashMap<String, String>>)>>,
 }
 
 impl Store {
-    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), names: Mutex::new(None), live: Mutex::new(None), noted: Mutex::new((0.0, None)) } }
+    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), names: Mutex::new(None), live: Mutex::new(None), stock: Mutex::new(None), noted: Mutex::new((0.0, None)) } }
     fn data(&self, n: &str) -> PathBuf { self.root.join("data").join(format!("{n}.json")) }
     pub fn has(&self, n: &str) -> bool { self.data(n).is_file() }
     pub fn modified(&self, n: &str) -> Option<SystemTime> { std::fs::metadata(self.data(n)).and_then(|m| m.modified()).ok() }
@@ -137,7 +139,10 @@ impl Store {
         }
         let why = problems.join("; ");
         let out = match got {
-            Some((source, data)) => json!({"fetched": epoch(), "source": source, "data": data, "note": why}),
+            Some((source, mut data)) => {
+                self.picture_stock(&mut data);
+                json!({"fetched": epoch(), "source": source, "data": data, "note": why})
+            }
             None => {
                 let old = cache.as_ref().map(|c| c.2.clone()).unwrap_or(Value::Null);
                 json!({"fetched": old["fetched"], "source": old["source"], "data": old["data"], "error": why})
@@ -145,6 +150,16 @@ impl Store {
         };
         *cache = Some((epoch(), de, out.clone()));
         out
+    }
+
+    /// Give everything Baro sells its picture, group and codex page. Works with either live source.
+    fn picture_stock(&self, data: &mut Value) {
+        let when = self.modified("pictures");
+        let mut memo = self.stock.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = data.get_mut("voidTrader") { codex::picture(t, &mut memo, when, || self.load("pictures")); }
+        for t in data.get_mut("voidTraders").and_then(Value::as_array_mut).into_iter().flatten() {
+            codex::picture(t, &mut memo, when, || self.load("pictures"));
+        }
     }
 
     /// Patch notes from warframe.com. Asked for only while the News page is open: the list at most every five
@@ -203,11 +218,11 @@ impl Store {
         let state = self.version();
         let files: Vec<&str> = FILES.iter().chain(codex::EXTRA_FILES.iter()).copied().collect();
         let tracked = state["codex"].as_bool().unwrap_or(false);
-        let have = tracked && files.iter().all(|n| self.has(n));
+        let have = tracked && files.iter().all(|n| self.has(n)) && self.has("pictures");
         let changed = state["version"].as_str() != Some(v.as_str());
         let mut updated = false;
         if changed || !have || force {
-            let paths: Vec<String> = files.iter().map(|n| format!("package/data/json/{n}.json")).collect();
+            let paths: Vec<String> = files.iter().chain(&SHOP).map(|n| format!("package/data/json/{n}.json")).collect();
             let new = self.tarball(&meta, &paths.iter().map(String::as_str).collect::<Vec<_>>())?;
             if tracked { // compare before replacing, so the codex can highlight changes
                 let before = self.load("Components");
@@ -215,6 +230,7 @@ impl Store {
                 for (n, items) in files.iter().zip(&new) { codex::diff(self, n, &self.load(n), items, &before, after)?; }
             }
             for (n, items) in files.iter().zip(&new) { self.save(n, items)?; }
+            self.save("pictures", &codex::pictures(files.iter().chain(&SHOP).copied().zip(&new)))?;
             updated = changed;
         }
         let mut versions: Map<String, Value> = state["sources"].as_object().cloned().unwrap_or_default();
