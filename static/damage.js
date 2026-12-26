@@ -1,10 +1,10 @@
 // The numbers on primary, secondary and companion weapons: laid out like the game's own Arsenal panel, with damage per second under it, and the window that shows the math.
 // The game lists each damage type for one projectile, then multiplies the total by multishot. Its rounding is copied too; hover a number for the full one.
-let SHOTS={}; // per attack: projectiles and ammo a shot where they differ from the weapon, degrees of deviation while aiming, and beam range as read off the game's own screen
+let SHOTS={}; // per attack: projectiles and ammo a shot where they differ from the weapon, degrees of deviation while aiming, how many beams multishot mods count (step), and beam range as read off the game's own screen
 function shotPrep(){
   for(const c of ['Primary','Secondary','SentinelWeapons'])for(const it of D[c]){
     const own=Object.hasOwn(SHOTS,it.name)&&SHOTS[it.name];if(!own)continue;
-    for(const a of it.attacks||[]){const x=Object.hasOwn(own,a.name)&&own[a.name];if(x){a.ms??=x.ms;a.ammo=x.ammo;a.dev=x.dev;a.beam=x.beam}}
+    for(const a of it.attacks||[]){const x=Object.hasOwn(own,a.name)&&own[a.name];if(x){a.ms??=x.ms;a.ammo=x.ammo;a.step=x.step;a.dev=x.dev;a.beam=x.beam}}
   }
 }
 const gamePanel=b=>['Primary','Secondary','SentinelWeapons'].includes(b.cat);
@@ -15,9 +15,22 @@ const TYPEORDER=['heat','cold','electricity','toxin','radiation','magnetic','vir
 const byGame=dmg=>Object.keys(dmg).sort((x,y)=>TYPEORDER.indexOf(x)-TYPEORDER.indexOf(y));
 // the game's words for deviation, by the wiki's table. It gives no word between 10 and 12 degrees
 const accuracyWord=d=>d<=1?'Very High':d<=3?'High':d<=6?'Medium':d<=10?'Low':d>12?'Very Low':null;
-// what is equipped that changes a stat all the time, not just while aiming or after a hit
-const always=(b,stat)=>[...slotMods(b).map(x=>[x.m.name,statsAt(x.m,x.s.rank)]),...evoPicks(b).map(x=>[x[0],x[1].map(l=>l[0])])]
-  .filter(([,lines])=>lines.some(l=>l.split('\n').some(y=>new RegExp('\\d(%|m) '+stat,'i').test(y)&&!/\b(when|while|with|on|for)\b/i.test(l)))).map(x=>x[0]);
+// what is equipped that changes a stat all the time, not just while aiming or after a hit: [name, amount, unit, rank]
+const always=(b,stat)=>[...slotMods(b).map(x=>[x.m.name,statsAt(x.m,x.s.rank),x.s.rank]),...evoPicks(b).map(x=>[x[0],x[1].map(l=>l[0])])]
+  .flatMap(([name,lines,rank])=>lines.filter(l=>!/\b(when|while|with|on|for)\b/i.test(l)||/\n?On Kill:/i.test(l)).flatMap(l=>l.split(/On Kill:/i)[0].split('\n')).map(l=>l.match(new RegExp('([+-]?[\\d.]+)(%|m) '+stat,'i'))).filter(Boolean).map(x=>[name,+x[1],x[2],rank||0]));
+// These three widen the spread by degrees a rank, and some weapons take extra. By the wiki's tables
+const WIDER={'Heavy Caliber':[.27,{Dera:.9,Ferrox:1,'Flux Rifle':.27,Javlok:1.5,Miter:1.36,Ogris:5,Scourge:1.75,Synapse:.36,Torid:3}],
+  'Vicious Spread':[0,{'Arca Plasmor':5,Phantasma:5}],
+  'Magnum Force':[.5,{Acrid:5.15,Atomos:.2,Castanas:.5,Cycron:.55,Despair:.58,Embolist:.5,Gammacor:.15,Hikou:.58,'Hikou Prime':1.08,Kunai:.59,'Mk1-Kunai':1.17,Nukor:.5,Ocucor:1.5,Pox:.5,'Sancti Castanas':1,Spectra:.4,Spira:.5,'Spira Prime':1,Staticor:.15,Stug:.5,'Synoid Gammacor':.3,Talons:.5}]};
+function deviation(b,own){
+  let pct=0, flat=0;const kin=b.item.replace(/^(Kuva|Tenet) | (Prime|Vandal)$/g,'');
+  for(const [name,v,,rank] of always(b,'Accuracy')){const w=WIDER[name];
+    if(w)flat+=(w[0]+(w[1][b.item]??w[1][kin]??0))*(rank+1);
+    if(!w||name==='Vicious Spread')pct-=v}
+  return Math.max(0,own*(1+pct/100))+flat;
+}
+// a percentage raises the range; an added length has not been seen on the game's screen yet, so it says nothing
+function beamRange(b,own){const all=always(b,'Beam Range');return all.some(x=>x[2]==='m')?null:own*(1+all.reduce((n,x)=>n+x[1],0)/100)}
 const mathOn=()=>{try{return localStorage.getItem('math')!=='off'}catch{return true}};
 
 function weaponTable(b,now,base,old){
@@ -32,15 +45,17 @@ function weaponTable(b,now,base,old){
   row('Multishot','Multishot',upTo(m.ms,1),m.ms+' projectiles a shot');
   row('Magazine','Magazine',upTo(m.mag,0));
   row('Reload','Reload',upTo(m.rl,1)+'s',upTo(m.rl,3)+'s');
-  const fact=(k,v,tip)=>{const tr=el('tr'), td=el('td',v);if(tip)td.title=tip;tr.append(el('td',k),td);t.append(tr)}, word=m.attack.dev!==undefined&&accuracyWord(m.attack.dev);
-  if(word&&!always(b,'Accuracy').length)fact('Accuracy',word,upTo(m.attack.dev,2)+' degrees of deviation while aiming');
+  const fact=(k,v,tip)=>{const tr=el('tr'), td=el('td',v);if(tip)td.title=tip;tr.append(el('td',k),td);t.append(tr)}, dev=m.attack.dev===undefined?NaN:deviation(b,m.attack.dev), word=dev>=0&&accuracyWord(dev), beam=m.attack.beam&&beamRange(b,m.attack.beam);
+  if(word)fact('Accuracy',word,upTo(dev,2)+' degrees of deviation while aiming');
   if(it.trigger&&!(b.attack>0))fact('Trigger',it.trigger.toUpperCase());
-  if(m.attack.beam&&!always(b,'Beam Range').length)fact('Beam Range',upTo(m.attack.beam,1));
+  if(beam)fact('Beam Range',upTo(beam,1),upTo(beam,3)+'m');
   head(many?'Damage / Projectile':'Damage');
   row('Critical Chance','Critical chance',pctOf(c.cc),pctOf(c.cc,3));
   row('Critical Damage','Critical multiplier',upTo(c.cm,1)+'x',upTo(c.cm,3)+'x');
   row(many?'Status / Projectile':'Status','Status chance',pctOf(c.sc),pctOf(c.sc,3));
-  for(const k of byGame(c.dmg))row(statLabel(k+' per hit'),k+' per hit',upTo(c.dmg[k],1),c.dmg[k]+(melee?' a hit':' a projectile'));
+  const talonOnly=k=>m.talon[k]&&Object.entries(PAIR).some(([mix,of])=>c.dmg[mix]&&of.includes(k)&&of.includes('tau'));
+  const typeCell=k=>{const td=statLabel(k+' per hit');if(talonOnly(k))td.append(el('small','Phoenix Talons','tag'));return td};
+  for(const k of byGame(c.dmg))row(typeCell(k),k+' per hit',upTo(c.dmg[k],1),c.dmg[k]+(melee?' a hit':' a projectile'));
   const power=frameStrength(b), tags=[!melee&&m.ms>1&&'x '+upTo(m.ms,2)+' multishot',power&&upTo(power,1)+'% Strength'].filter(Boolean).join(', ');
   used.add('Total per hit');
   if(melee){used.delete('Total per hit');row(tags?basis('Total',tags):'Total','Total per hit',upTo(c.hit,1),String(c.hit))}
@@ -84,7 +99,7 @@ function mathSteps(b,c){
   const add=(title,...rows)=>out.push([title,rows.filter(Boolean)]);
   const parts=k=>PAIR[k]?.map(cap1).join(' + ');
   // an element from mods is a share of the weapon's damage; what the weapon deals by itself is just a number
-  const from=(k,v)=>m.raw.some(([x])=>x===k||(x==='fire'&&k==='heat')||PAIR[k]?.includes(x))?upTo(v,2):upTo(v/m.base*100,2)+'% of '+upTo(m.base,2);
+  const from=(k,v)=>m.talon[k]?upTo(v,2)+(v-m.talon[k]>1e-6?', '+upTo(m.talon[k],2)+' of it from Phoenix Talons,':' from Phoenix Talons,'):m.raw.some(([x])=>x===k||(x==='fire'&&k==='heat')||PAIR[k]?.includes(x))?upTo(v,2):upTo(v/m.base*100,2)+'% of '+upTo(m.base,2);
   const plain=1+t('Damage')/100, other=mult/plain;
   add('One '+one,
     ['The weapon\'s own damage',upTo(m.base,2),m.raw.map(([k,v])=>upTo(v,2)+' '+cap1(k==='fire'?'heat':k)).join(' + ')+(m.power?', from '+upTo(m.base/m.power*100,2)+' x '+upTo(m.power,2)+'% Ability Strength':'')],
@@ -97,7 +112,7 @@ function mathSteps(b,c){
     ['Status chance',pctOf(c.sc,2),modded(own.sc,t('Status Chance'),c.sc,v=>pctOf(v,2))]);
   const speed=own.rate*(1+t('Fire Rate')/100);
   add('Speed',
-    !melee&&['Multishot',upTo(m.ms,3),modded(own.ms,t('Multishot'),m.ms,v=>upTo(v,2))],
+    !melee&&['Multishot',upTo(m.ms,3),m.attack.step&&t('Multishot')?upTo(own.ms,2)+' + '+m.attack.step+' x '+upTo(t('Multishot'),2)+'%, as mods count one beam fewer here':modded(own.ms,t('Multishot'),m.ms,v=>upTo(v,2))],
     [melee?'Attack speed':'Fire rate',upTo(c.rate,3)+' a second',Math.abs(speed-c.rate)<1e-6?modded(own.rate,t('Fire Rate'),c.rate,v=>upTo(v,3)):'held at the lowest rate counted'],
     m.charge&&['Charge time',upTo(m.charge,3)+'s',upTo(m.attack.charge_time,2)+'s'+(speedup(c,m)!==1?' / '+upTo(speedup(c,m),3)+' fire rate':'')],
     m.charge&&['Shots a second, charging included',upTo(m.pace,3),'1 / ('+upTo(m.charge,3)+'s charge + '+upTo(1/c.rate,3)+'s between shots)'],
@@ -117,8 +132,6 @@ function mathNotes(b,now){
   if(exItem(b.cat,b.item)&&['Ironbride','Arquebex'].includes(plain(b.item)))out.push('This weapon goes by your Necramech\'s Ability Strength, which is not added.');
   if(frameStrength(b)&&modText(build('frame'),'Precision Intensify'))out.push('Precision Intensify raises this weapon in a mission. It is left out here, as in the game\'s Arsenal.');
   if(plain(b.item)==='Regulators')out.push('Peacemaker\'s damage bonus that builds while you shoot is not in these numbers. It never needs to reload, so there is no Sustained DPS.');
-  const aim=now.calc.math.attack, off=[...(aim.dev!==undefined?always(b,'Accuracy').map(n=>[n,'accuracy']):[]),...(aim.beam?always(b,'Beam Range').map(n=>[n,'beam range']):[])];
-  for(const [n,what] of off)out.push(n+' changes '+what+' by an amount the game does not spell out, so that row is left off.');
   out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers.',...now.skipped);
   return out;
 }
