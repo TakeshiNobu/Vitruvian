@@ -41,3 +41,29 @@ span.thumb{height:112px}.emblem{opacity:.35;padding:12%}
   #findbox:not(:focus-within) #find{padding:0 0 0 36px;cursor:pointer;color:transparent}#findbox:not(:focus-within) #find::placeholder{color:transparent}
   #find:focus{background-color:#07100e}
 }
+
+/* ---- an enemy's stats, level slider and weaknesses ---- */
+.enemy{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 14px;align-items:start}
+.enemy>.panel:first-child{grid-column:1/-1}.enemy>.panel:nth-child(2){grid-row:2/4}
+.enlevel{display:flex;align-items:center;gap:12px}.enlevel b{font-family:var(--head);font-weight:400;font-size:17px;color:var(--gold-hi)}
+.enlevel input[type=range]{flex:1;min-width:80px;height:24px;margin:0;padding:0;appearance:none;background:none;border:0;cursor:pointer}
+.enlevel input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--gold) var(--at,0%),#1c2f2a var(--at,0%))}
+.enlevel input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:15px;margin-top:-5.5px;border:1px solid var(--gold-hi);background:var(--void);box-shadow:inset 0 0 0 3px var(--void),inset 0 0 0 9px var(--hi);transform:rotate(45deg)}
+.enlevel input[type=range]:focus-visible{outline:1px solid var(--hi);outline-offset:2px}
+.enlevel .num{width:84px}.ensquad .num{width:58px}
+.enswitches{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:12px}.enswitches .switch{width:auto;gap:14px}.enswitches [hidden]{display:none}
+.enswitches .csw b{font-size:15px}.enswitches .csw small{display:block;font-size:12.5px}
+.ensquad{display:flex;align-items:center;gap:10px;margin:0}
+.enpicks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.enpicks button{padding:4px 12px}.enpicks [aria-pressed=true]{border-color:var(--gold);color:var(--gold-hi);background:rgba(201,164,92,.18)}
+.ennotes{margin-top:10px}.ennotes p{margin:2px 0}
+.enemy td small{display:inline;margin-right:10px;font-size:12.5px;font-weight:400}.enemy .panel:nth-child(2) table,.enemy .panel:last-child table{width:100%}
+:is(.enemy,#pop) h4{margin:12px 0 5px;font-weight:600;font-size:13px;letter-spacing:.06em;color:var(--gold)}.enemy h3+div>h4:first-child{margin-top:0}
+.enchips{display:flex;flex-wrap:wrap;gap:6px}
+.enchip{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border:1px solid var(--line);background:rgba(4,9,8,.6);border-radius:3px}
+.enchip b{font-weight:600}.weak .enchip b,.enchip.good b{color:#7fe08a}.resist .enchip b,.enchip.poor b{color:#ff9483}
+.enchip .st{width:18px;height:18px}
+@media(max-width:900px){.enemy{grid-template-columns:minmax(0,1fr)}.enemy>.panel:nth-child(2){grid-row:auto}}
+/* the same list in the Enemy matchup pop-up, whose own headings are larger */
+#pop.foepop{width:auto;min-width:220px;max-width:340px}#pop.foepop h4{font:600 13px/1.3 var(--ui);letter-spacing:.06em;color:var(--gold);margin:10px 0 5px;text-transform:none}
+#pop.foepop .enchip b{font:600 14px/1.2 var(--ui);letter-spacing:0;color:#7fe08a}#pop.foepop .resist .enchip b{color:#ff9483}

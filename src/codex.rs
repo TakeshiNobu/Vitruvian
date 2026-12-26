@@ -82,7 +82,7 @@ fn entries<'a>(file: &str, rows: &'a Value) -> Vec<(String, Vec<&'a Value>)> {
 }
 
 // ---------- enemies ----------
-/// Faction, art and whereabouts for every enemy, from the WARFRAME Wiki (see LICENSE-wiki-ability-data.txt). The community
+/// Faction, art, whereabouts and stats for every enemy, from the WARFRAME Wiki (see LICENSE-wiki-ability-data.txt). The community
 /// database has broken picture names and none of the newer factions, so rows marked `x` are whole enemies it lacks.
 const ENEMIES: &str = include_str!("enemies.json");
 const FACTIONS: [(&str, &str); 16] = [("grineer", "Grineer"), ("corpus", "Corpus"), ("infested", "Infested"), ("corrupted", "Corrupted"),
@@ -106,14 +106,19 @@ fn with_wiki(downloaded: Value, px: u32) -> Value {
         x["type"] = FACTIONS.iter().find(|f| f.0 == text(e, "f")).map_or("Other", |f| f.1).into();
         let art = wiki_art(e, px);
         if !art.is_null() { x["wikiaThumbnail"] = art; x["imageName"] = Value::Null; }
-        for (from, to) in [("p", "planets"), ("m", "missions")] { if truthy(&e[from]) { x[to] = e[from].clone(); } }
+        for (from, to) in [("p", "planets"), ("m", "missions"), ("v", "versions")] { if truthy(&e[from]) { x[to] = e[from].clone(); } }
+        // only there when the download has no drops for it
+        if truthy(&e["dr"]) {
+            x["drops"] = list(&e["dr"]).iter().map(|d| json!({"location": d[0], "chance": d[1]})).collect();
+            x["wikiDrops"] = true.into();
+        }
     };
     let mut rows = match downloaded { Value::Array(a) => a, _ => Vec::new() };
     let have: HashSet<String> = rows.iter().map(|x| text(x, "name").to_lowercase()).collect();
     for x in &mut rows { if let Some(e) = known.get(text(x, "name")) { dress(x, e); } }
     for e in list(&wiki).iter().filter(|e| e["x"] == 1 && !have.contains(&text(e, "n").to_lowercase())) {
         let mut x = json!({"name": e["n"], "category": "Enemy", "wikiOnly": true});
-        for (from, to) in [("d", "description"), ("h", "health"), ("s", "shield"), ("a", "armor")] { if truthy(&e[from]) { x[to] = e[from].clone(); } }
+        for (from, to) in [("d", "description")] { if truthy(&e[from]) { x[to] = e[from].clone(); } }
         if truthy(&e["l"]) { x["wikiaUrl"] = format!("https://wiki.warframe.com/w/{}", text(e, "l")).into(); }
         dress(&mut x, e);
         rows.push(x);
@@ -639,6 +644,9 @@ mod tests {
         assert_eq!((text(find("Lancer"), "type"), &find("Lancer")["health"]), ("Grineer", &json!(1)));
         assert!(text(find("Lancer"), "wikiaThumbnail").starts_with("https://wiki.warframe.com/images/") && find("Lancer")["imageName"].is_null());
         assert_eq!(text(find("Not On The Wiki"), "type"), "Grineer");
+        assert_eq!((&find("Lancer")["versions"][0]["k"], find("Not On The Wiki").get("versions")), (&json!("Grineer"), None));
+        let drowner = find("Drowner Aerofolis"); // a whole enemy from the wiki, with its drops
+        assert_eq!((&drowner["versions"][0]["h"], &drowner["drops"][0]["location"]), (&json!(325), &json!("15 Endo")));
         assert_eq!(group("Enemy", find("Scaldra Eradicator")), "Scaldra"); // a faction the download does not have
         assert_eq!(list(&rows).iter().filter(|x| x["name"] == "Lancer").count(), 1);
     }

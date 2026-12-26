@@ -1,45 +1,32 @@
 // Enemy matchup: what the weapon on the mod screen does to one heavy enemy of each faction, and which of your setups does it best.
-// Weaknesses, health, shields, armor and their growth with level: WARFRAME Wiki, checked 2026-12-26 (see LICENSE-wiki-ability-data.txt).
+// Enemy numbers: WARFRAME Wiki, checked 2026-12-26 (see LICENSE-wiki-ability-data.txt). Weaknesses and growth with level are in enemy.js, shared with the Codex.
 // It shoots at a target that never dies and adds up hits and status damage, on average rolls. A comparison between builds, not a promise for a mission.
-const FOES=[ // [id, faction, enemy, emblem, base health, shields, armor, level those are for, weak to, resists, health curve, shield curve, faction bonus that counts]
-  ['grineer','Grineer','Heavy Gunner','Grineer',300,0,500,8,['impact','corrosive'],[],'grineer','','Grineer'],
-  ['kuva','Kuva Grineer','Kuva Heavy Gunner','Grineer',300,0,500,8,['impact','corrosive'],['heat'],'grineer','','Grineer'],
-  ['corpus','Corpus','Corpus Tech','Corpus',700,250,0,15,['puncture','magnetic'],[],'corpus','corpus','Corpus'],
-  ['bursa','Corpus, armored','Denial Bursa','Corpus',1200,700,200,1,['puncture','magnetic'],[],'corpus','corpus','Corpus'],
-  ['amalgam','Corpus Amalgam','Amalgam Alkonost','Corpus',650,300,0,1,['electricity','magnetic'],['blast'],'corpus','corpus','Corpus'],
-  ['orokin','Orokin (Corrupted)','Corrupted Heavy Gunner','Corrupted',700,0,500,8,['puncture','viral'],['radiation'],'orokin','','Orokin'],
-  ['infested','Infested','Ancient Healer','Infested',400,0,0,1,['slash','heat'],[],'infested','','Infested'],
-  ['deimos','Infested Deimos','Deimos Jugulus','Infested',1200,0,300,1,['blast','gas'],['viral'],'infested','','Infested'],
-  ['sentient','Sentient','Conculyst','Sentient',1150,0,150,1,['cold','radiation'],['corrosive'],'other','','Sentient'],
-  ['narmer','Narmer','Narmer Heavy Gunner','Narmer',300,0,500,1,['slash','toxin'],['magnetic'],'grineer','',''],
-  ['murmur','The Murmur','Rogue Culverin','Murmur',500,0,175,1,['electricity','radiation'],['viral'],'other','','Murmur'],
-  ['zariman','Zariman','Thrax Centurion','',3600,0,200,1,['void'],[],'other','',''],
-  ['scaldra','Scaldra','Scaldra Eradicator','Scaldra',325,0,500,1,['impact','corrosive'],['gas'],'grineer','','Scaldra'],
-  ['techrot','Techrot','Techrot Scaart','Techrot',1200,0,300,1,['gas','magnetic'],['cold'],'techrot','','Techrot'],
-  ['anarchs','Anarchs','Anarch Libritor','Anarchs',325,0,150,1,['impact','electricity'],['radiation'],'orokin','',''],
-  ['sump','Sump Dazannah','Sump Breachgunner','Sump Dazannah',325,0,150,1,['impact','tau'],['radiation'],'other','',''],
-  ['drowners','Fornax Drowners','Drowner Clotholyst','Fornax Drowners',375,0,100,1,['cold','electricity'],['toxin'],'other','','Sentient']
-].map(([id,name,unit,art,hp,sh,ar,base,weak,resist,hc,sc,bane])=>({id,name,unit,art,hp,sh,ar,base,weak,resist,hc,sc,bane}));
-// how a stat grows: 1 + a x levels^b up to 70 levels above its base, 1 + c x levels^d from 80, blended in between
-const GROWTH={grineer:[.015,2.12,10.7332,.72],corpus:[.015,2.12,13.4165,.55],infested:[.0225,2.12,16.0998,.72],orokin:[.015,2.1,10.7332,.685],other:[.015,2,10.7332,.5],techrot:[.02,2.12,15.0998,.7]};
-const SHIELDGROWTH={corpus:[.02,1.76,2,.76]}, ARMORGROWTH=[.005,1.75,.4,.75], ARMOR_MIN=200, ARMOR_MAX=2700;
+const FOES=[ // [id, name shown, enemy, emblem, base health, shields, armor, level those are for, faction for weaknesses, growth curve, faction bonus that counts, more that is special about it]
+  ['grineer','Grineer','Heavy Gunner','Grineer',300,0,500,8,'Grineer','grineer','Grineer'],
+  ['kuva','Kuva Grineer','Kuva Heavy Gunner','Grineer',300,0,500,8,'Kuva Grineer','grineer','Grineer'],
+  ['corpus','Corpus','Corpus Tech','Corpus',700,250,0,15,'Corpus','corpus','Corpus'],
+  ['bursa','Corpus, armored','Denial Bursa','Corpus',1200,700,200,1,'Corpus','corpus','Corpus'],
+  ['amalgam','Corpus Amalgam','Amalgam Alkonost','Corpus',650,300,0,1,'Corpus Amalgam','corpus','Corpus'],
+  ['orokin','Orokin (Corrupted)','Corrupted Heavy Gunner','Corrupted',700,0,500,8,'Orokin','orokin','Orokin'],
+  ['infested','Infested','Ancient Healer','Infested',400,0,0,1,'Infested','infested','Infested'],
+  ['deimos','Infested Deimos','Deimos Jugulus','Infested',1200,0,300,1,'Infested Deimos','infested','Infested',{immune:['viral']}],
+  ['sentient','Sentient','Conculyst','Sentient',1150,0,150,1,'Sentient','other','Sentient'],
+  ['narmer','Narmer','Narmer Heavy Gunner','Narmer',300,0,500,1,'Narmer','other',''],
+  ['murmur','The Murmur','Rogue Culverin','Murmur',500,0,175,1,'The Murmur','other','Murmur'],
+  ['zariman','Zariman','Thrax Centurion','',3600,0,200,1,'Zariman','other','',{over:true}],
+  ['scaldra','Scaldra','Scaldra Eradicator','Scaldra',325,0,500,1,'Scaldra','grineer','Scaldra'],
+  ['techrot','Techrot','Techrot Scaart','Techrot',1200,0,300,1,'Techrot','techrot','Techrot'],
+  ['anarchs','Anarchs','Anarch Libritor','Anarchs',325,0,150,1,'Anarchs','orokin',''],
+  ['sump','Sump Dazannah','Sump Breachgunner','Sump Dazannah',325,0,150,1,'Sump Dazannah','other',''],
+  ['drowners','Fornax Drowners','Drowner Clotholyst','Fornax Drowners',375,0,100,1,'Fornax Drowners','other','Sentient']
+].map(([id,name,unit,art,hp,sh,ar,base,kind,curve,bane,more={}])=>({id,name,unit,art,hp,sh,ar,base,kind,curve,bane,weak:FOEWEAK[kind][0],resist:FOEWEAK[kind][1],immune:[],...more}));
 const FOE_LIMIT=60; // seconds before it stops waiting for a kill
 let side='', foeSet={level:100,secs:5,steel:false}, foeOpen='', foeTimer;
 try{side=localStorage.getItem('foes')==='on'&&!coachOn?'foes':'';const x=JSON.parse(localStorage.getItem('foeset')||'{}');
   if(x.level>=1&&x.level<=9999)foeSet.level=Math.round(x.level);if([2,5,10,20].includes(x.secs))foeSet.secs=x.secs;foeSet.steel=x.steel===true}catch{}
 const foeSave=()=>{coachSave('foeset',JSON.stringify(foeSet))};
 
-function grown([a,b,c,d],levels){
-  const q=Math.max(0,levels), low=a*q**b, high=c*q**d, t=Math.min(1,Math.max(0,(q-70)/10));
-  return 1+low+(high-low)*t*t*(3-2*t);
-}
-// the armor cap and floor are for what it spawns with; stripping can go lower
-const foeArmor=(ar,levels)=>ar?Math.min(ARMOR_MAX,Math.max(ARMOR_MIN,ar*grown(ARMORGROWTH,levels))):0;
-const armorBlocks=ar=>.9*Math.sqrt(ar/ARMOR_MAX);
-function foeStats(f,{level,steel}){
-  const up=level-f.base, more=steel?2.5:1; // The Steel Path raises health and shields, no longer armor
-  return {health:f.hp*grown(GROWTH[f.hc],up)*more,shield:f.sh?f.sh*grown(SHIELDGROWTH[f.sc],up)*more:0,armor:foeArmor(f.ar,up)};
-}
+const foeStats=(f,set)=>enemyAt({h:f.hp,s:f.sh,a:f.ar,b:f.base,c:f.curve},{level:set.level,steel:set.steel});
 // these two auras on your Warframe weaken every enemy
 function foeAuras(){
   const f=build('frame'), cut=(name,re)=>f?Math.min(.8,firstNum(modText(f,name),re)*drift(f)/100):0;
@@ -60,7 +47,7 @@ function foeWeapon(b){
 // One fight on average rolls, a tenth of a second at a time. Hits land first, then what they apply starts to count.
 function foeFight(w,f,set,auras,wait=true){
   const {c,m,share,dots,long}=w, DT=.1, at=foeStats(f,set), window=Math.round(set.secs/DT), last=wait?Math.max(window,FOE_LIMIT/DT):window;
-  const mod=k=>f.weak.includes(k)?1.5:f.resist.includes(k)?.5:1, bane=f.bane?(c.again+(c.t['Damage to '+f.bane]||0)/100)/c.again:1;
+  const mod=k=>f.weak.includes(k)?FOE_WEAK:f.resist.includes(k)?FOE_RESIST:1, bane=f.bane?(c.again+(c.t['Damage to '+f.bane]||0)/100)/c.again:1;
   const armor=at.armor*(1-auras.armor);let shield=at.shield*(1-auras.shield), health=at.health, kill=null, total=0, lowest=armor;
   // damage of one hit by what stops it: armor and shields, only shields (true damage), only armor (Toxin)
   let normal=0, pierce=0, toxic=0;
@@ -107,7 +94,7 @@ function foeFight(w,f,set,auras,wait=true){
     for(const [on,k,x] of w.chain)got[k]=(got[k]||0)+(got[on]||0)*x;
     const bleeds=w.bleed*Math.min(1,cc)*m.ms*fresh;
     if(bleeds){const v=bleeds*dots.slash*bane**2*(cc>1?crit:cm), t=seed('slash');for(let s=1;s<=count1('slash');s++)if(i+s*perSec<S)t[i+s*perSec]+=v}
-    for(const k in got){const x=got[k];if(!x)continue;
+    for(const k in got){const x=got[k];if(!x||f.immune.includes(k))continue;
       if(k in live){live[k]+=x;if(i+dur[k]<S)gone[k][i+dur[k]]+=x}
       if(!dots[k])continue;const v=x*dots[k]*crit*bane**2; // faction bonuses count twice on status damage
       if(k==='heat'){if(firstHeat<0)firstHeat=i;heat+=v;if(i+dur.heat<S){heatEnd[i+dur.heat]+=v;heatN[i+dur.heat]=x/fresh*m.pace*STATUS.heat.dur*long}}
@@ -132,9 +119,12 @@ function foeCard(f,setups,auras){
   const runs=setups.map(x=>({...x,r:foeFight(x.w,f,foeSet,auras)})), mine=runs[0], ranked=[...runs].sort((x,y)=>y.r.dps-x.r.dps), best=ranked[0], open=foeOpen===f.id;
   const card=el('section',null,'foe'+(open?' open':'')), head=btn('',()=>{foeOpen=open?'':f.id;drawFoes();$('foesbody').querySelector('[data-foe="'+f.id+'"]')?.focus({preventScroll:true})},'foehead');
   head.dataset.foe=f.id;head.setAttribute('aria-expanded',open);
-  const name=el('span',null,'foename'), nums=el('span',null,'foenum'), types=(list,cls,word)=>{const s=el('span',null,'foetypes '+cls);s.title=word+list.map(cap1).join(', ');for(const k of list){const g=glyph(k);g.title=word+cap1(k);s.append(g)}return s};
+  const name=el('span',null,'foename'), nums=el('span',null,'foenum'), types=(list,cls)=>{const s=el('span',null,'foetypes '+cls);for(const k of list){const g=glyph(k);g.removeAttribute('title');s.append(g)}return s};
   name.append(el('b',f.name),el('small',f.unit));nums.append(el('b',foeNum(mine.r.dps)),el('small','kill '+foeTime(mine.r.kill)));
-  head.append(f.art?factionPic(f.art):glyph('void'),name,types(f.weak,'weak','Weak to '),nums);card.append(head);
+  head.append(f.art?factionPic(f.art):glyph('void'),name,types(f.weak,'weak'),nums);card.append(head);
+  head.setAttribute('aria-label',f.name+', '+f.unit+', '+foeNum(mine.r.dps)+' damage a second. Weak to '+listText(f.weak.map(cap1))+'.'+(f.resist.length?' Resists '+listText(f.resist.map(cap1))+'.':''));
+  // what it is weak to, on hover or when the keyboard lands on it
+  popBeside(head,p=>{p.className='abpop statpop foepop';p.replaceChildren(el('b',f.unit),...weaknessList(f.kind,f))},'#foes');
   const behind=best!==mine&&best.r.dps>mine.r.dps*1.005;
   const bar=el('div',null,'foebar');bar.append(el('i'));bar.firstChild.style.width=Math.max(2,100*mine.r.dps/Math.max(1,best.r.dps))+'%';
   if(runs.length>1){card.append(bar);card.append(el('small',behind?'Best: '+best.name+', '+foeAhead(best.r.dps,mine.r.dps)+' more damage':'Best of your setups',behind?'foebest behind':'foebest'))}
@@ -156,7 +146,7 @@ function foeCard(f,setups,auras){
 }
 const foeAhead=(x,y)=>x>=y*10?Math.round(x/Math.max(1,y))+' times':pct((x/Math.max(1,y)-1)*100);
 function drawFoes(){
-  clearTimeout(foeTimer);if(!foesHere()||$('upgrade').hidden)return;
+  clearTimeout(foeTimer);hidePop();if(!foesHere()||$('upgrade').hidden)return;
   const setups=foeSetups(), box=$('foesbody'), top=box.scrollTop, auras=foeAuras();
   $('foessub').textContent=B.item+(attacks(item()).length>1?' · '+(attacks(item())[B.attack||0]||attacks(item())[0]).name:'')+' · '+setups[0].name;
   if(!setups[0].w){box.replaceChildren(el('p','The game data lists no damage for this attack, so there is nothing to compare.','dim'));return}
