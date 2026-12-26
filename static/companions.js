@@ -112,7 +112,7 @@ function renderParts(box){
 
 // ---------- what one item gives another ----------
 const slotMods=b=>(b?.slots||[]).map(s=>({m:find(s.id),s})).filter(x=>x.m&&!x.m.unreleased);
-const modText=(b,name)=>{const x=slotMods(b).find(x=>family(x.m.name)===name);return x?statsAt(x.m,x.s.rank).join(' '):''};
+const modText=(b,name)=>{const x=slotMods(b).find(x=>family(x.m.name)===name);return x?fullStats(x.m,x.s.rank).join(' '):''};
 const firstNum=(text,re)=>+(text.match(re)?.[1]||0);
 // different mods of one set across these items
 const setCount=(set,...builds)=>new Set(builds.flatMap(b=>slotMods(b)).filter(x=>x.m.modSet?.endsWith('/'+set+'SetMod')).map(x=>x.m.name)).size;
@@ -249,12 +249,12 @@ function petResults(b,it,t,skipped,sources){
     const v=own.base.map((n,i)=>n*Math.max(0,1+own.pct[i]/100+p(['Health','Shield Capacity','Armor'][i])));
     for(const [name,row,i] of LINKS){const x=live&&firstNum(text(name),/\+([\d.]+)%/);if(!x)continue;
       if(!frame){skipped.push(name+': needs a Warframe in this loadout');continue}
-      const n=frameHas(row)*x/100;v[i]+=n;sources.push({from:name,k:row,v:n});feeds.push([name,'+'+Math.round(n).toLocaleString()+' '+row.toLowerCase()+', '+x+'% of the '+frameHas(row).toLocaleString()+' on '+frame.item])}
+      const n=frameHas(row)*x/100;v[i]+=n;sources.push({from:name,k:row,v:n});feeds.push([name,'+'+Math.round(n).toLocaleString()+' '+row.toLowerCase()+', '+upTo(x,1)+'% of the '+frameHas(row).toLocaleString()+' on '+frame.item])}
     const syn=firstNum(text('Synth Fiber'),/by ([\d.]+)%/);
     if(syn){if(cond){v[2]*=1+syn/100;feeds.push(['Synth Fiber','x'+(1+syn/100)+' armor for 12s after a Health Orb'])}else skipped.push('Synth Fiber: +'+syn+'% armor after a Health Orb (turn on Conditional bonuses to count it)')}
     const herd=frame&&modText(frame,'Shepherd');
     if(herd){const a=auraPower(), h=firstNum(herd,/\+([\d.]+) Health/)*a, r_=firstNum(herd,/\+([\d.]+) Armor/)*a;v[0]+=h;v[2]+=r_;feeds.push(['Shepherd','+'+Math.round(h)+' health and +'+Math.round(r_)+' armor from your aura'])}
-    r.push(['Effective health',Math.round(v[0]*(1+v[2]/300)+v[1]),1],['Health',Math.round(v[0])],['Shields',Math.round(v[1])],['Armor',Math.round(v[2])]);
+    r.push(['Effective health',panelInt(v[0]*(1+v[2]/300)+v[1]),1],['Health',panelInt(v[0])],['Shields',panelInt(v[1])],['Armor',panelInt(v[2])]);
     if(regen)r.push(['Health regen',regen+' / s']);
     if(recover)r.push(['Recovery time',Math.max(0,recover)+'s']);
   }else if(partsOf(b))skipped.push('Health, shields and armor depend on the parts it is built from. Pick them above');
