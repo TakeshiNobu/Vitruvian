@@ -1,10 +1,10 @@
 // The numbers on primary, secondary and companion weapons: laid out like the game's own Arsenal panel, with damage per second under it, and the window that shows the math.
 // The game lists each damage type for one projectile, then multiplies the total by multishot. Its rounding is copied too; hover a number for the full one.
-let SHOTS={}; // projectiles and ammo per shot, for attacks that differ from their weapon
+let SHOTS={}; // per attack: projectiles and ammo a shot where they differ from the weapon, degrees of deviation while aiming, and beam range as read off the game's own screen
 function shotPrep(){
   for(const c of ['Primary','Secondary','SentinelWeapons'])for(const it of D[c]){
     const own=Object.hasOwn(SHOTS,it.name)&&SHOTS[it.name];if(!own)continue;
-    for(const a of it.attacks||[]){const x=Object.hasOwn(own,a.name)&&own[a.name];if(x){a.ms??=x.ms;a.ammo=x.ammo}}
+    for(const a of it.attacks||[]){const x=Object.hasOwn(own,a.name)&&own[a.name];if(x){a.ms??=x.ms;a.ammo=x.ammo;a.dev=x.dev;a.beam=x.beam}}
   }
 }
 const gamePanel=b=>['Primary','Secondary','SentinelWeapons'].includes(b.cat);
@@ -13,6 +13,11 @@ const pctOf=(v,n=1)=>upTo(v*100,n)+'%';
 // top to bottom as the game lists them, as far as screenshots of it show; the rest sit beside their own kind
 const TYPEORDER=['heat','cold','electricity','toxin','radiation','magnetic','viral','gas','slash','corrosive','puncture','impact','blast','bind','marrow','rend','void','tau'];
 const byGame=dmg=>Object.keys(dmg).sort((x,y)=>TYPEORDER.indexOf(x)-TYPEORDER.indexOf(y));
+// the game's words for deviation, by the wiki's table. It gives no word between 10 and 12 degrees
+const accuracyWord=d=>d<=1?'Very High':d<=3?'High':d<=6?'Medium':d<=10?'Low':d>12?'Very Low':null;
+// what is equipped that changes a stat all the time, not just while aiming or after a hit
+const always=(b,stat)=>[...slotMods(b).map(x=>[x.m.name,statsAt(x.m,x.s.rank)]),...evoPicks(b).map(x=>[x[0],x[1].map(l=>l[0])])]
+  .filter(([,lines])=>lines.some(l=>l.split('\n').some(y=>new RegExp('\\d(%|m) '+stat,'i').test(y)&&!/\b(when|while|with|on|for)\b/i.test(l)))).map(x=>x[0]);
 const mathOn=()=>{try{return localStorage.getItem('math')!=='off'}catch{return true}};
 
 function weaponTable(b,now,base,old){
@@ -27,7 +32,10 @@ function weaponTable(b,now,base,old){
   row('Multishot','Multishot',upTo(m.ms,1),m.ms+' projectiles a shot');
   row('Magazine','Magazine',upTo(m.mag,0));
   row('Reload','Reload',upTo(m.rl,1)+'s',upTo(m.rl,3)+'s');
-  if(it.trigger&&!(b.attack>0)){const tr=el('tr');tr.append(el('td','Trigger'),el('td',it.trigger.toUpperCase()));t.append(tr)}
+  const fact=(k,v,tip)=>{const tr=el('tr'), td=el('td',v);if(tip)td.title=tip;tr.append(el('td',k),td);t.append(tr)}, word=m.attack.dev!==undefined&&accuracyWord(m.attack.dev);
+  if(word&&!always(b,'Accuracy').length)fact('Accuracy',word,upTo(m.attack.dev,2)+' degrees of deviation while aiming');
+  if(it.trigger&&!(b.attack>0))fact('Trigger',it.trigger.toUpperCase());
+  if(m.attack.beam&&!always(b,'Beam Range').length)fact('Beam Range',upTo(m.attack.beam,1));
   head(many?'Damage / Projectile':'Damage');
   row('Critical Chance','Critical chance',pctOf(c.cc),pctOf(c.cc,3));
   row('Critical Damage','Critical multiplier',upTo(c.cm,1)+'x',upTo(c.cm,3)+'x');
@@ -109,6 +117,8 @@ function mathNotes(b,now){
   if(exItem(b.cat,b.item)&&['Ironbride','Arquebex'].includes(plain(b.item)))out.push('This weapon goes by your Necramech\'s Ability Strength, which is not added.');
   if(frameStrength(b)&&modText(build('frame'),'Precision Intensify'))out.push('Precision Intensify raises this weapon in a mission. It is left out here, as in the game\'s Arsenal.');
   if(plain(b.item)==='Regulators')out.push('Peacemaker\'s damage bonus that builds while you shoot is not in these numbers. It never needs to reload, so there is no Sustained DPS.');
+  const aim=now.calc.math.attack, off=[...(aim.dev!==undefined?always(b,'Accuracy').map(n=>[n,'accuracy']):[]),...(aim.beam?always(b,'Beam Range').map(n=>[n,'beam range']):[])];
+  for(const [n,what] of off)out.push(n+' changes '+what+' by an amount the game does not spell out, so that row is left off.');
   out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers.',...now.skipped);
   return out;
 }
