@@ -41,6 +41,17 @@ const helpFor=key=>{
   if(/^Heavy attack at /.test(key))return 'Damage of a heavy attack at the combo you set above, before crits.';
   if(/^Burst DPS vs /.test(key))return 'Burst DPS with your faction bonus against '+key.slice(13)+'. Their armor is not counted.';
   return (isPet(B?.cat)&&PETHELP[key])||HELP[key]||null};
+// Shows the pop-up beside the panel the node is in, never over its numbers. `fill` puts the words in when it opens
+function popBeside(node,fill,panel){
+  const open=()=>{clearTimeout(popTimer);popTimer=setTimeout(()=>{if(drag||!node.isConnected||document.querySelector('dialog[open]'))return;
+    const p=$('pop');fill(p);p.hidden=false;
+    const r=node.getBoundingClientRect(), side=(node.closest(panel)||node).getBoundingClientRect(), right=side.right+8+p.offsetWidth<innerWidth&&side.left<innerWidth/2;
+    p.style.left=(right?side.right+8:Math.max(8,side.left-p.offsetWidth-8))+'px';
+    p.style.top=Math.max(8,Math.min(innerHeight-p.offsetHeight-8-parseFloat(getComputedStyle(document.body).paddingBottom),r.top+r.height/2-p.offsetHeight/2))+'px'},200)};
+  node.addEventListener('mouseenter',open);node.addEventListener('mouseleave',hidePop);
+  node.addEventListener('focus',()=>{if(node.matches(':focus-visible'))open()});node.addEventListener('blur',hidePop);
+  return node;
+}
 // Attaches the pop-up. The tooltips already on the row, such as the exact number, move into it so that two never show at once
 function explain(node,name,key,text){
   text=text||helpFor(key);if(!text)return node;
@@ -49,16 +60,8 @@ function explain(node,name,key,text){
     if(!x.classList.contains('st')&&x.title!==x.textContent)notes.push(x.title.replace(/\d+\.\d{5,}/g,v=>+(+v).toFixed(4)));
     if(x.classList.contains('fmark'))x.setAttribute('aria-label',x.title);x.removeAttribute('title')}
   const type=key.endsWith(' per hit')&&key.slice(0,-8);
-  node.addEventListener('mouseenter',()=>{clearTimeout(popTimer);popTimer=setTimeout(()=>{if(drag||!node.isConnected||document.querySelector('dialog[open]'))return;
-    const p=$('pop'), head=el('b');if(TYPE[type]){const g=glyph(type);g.removeAttribute('title');head.append(g,' ')}head.append(name);
-    p.className='abpop statpop';p.replaceChildren(head,el('p',text),...notes.map(x=>el('small',x,'dim')),...(node.classList.contains('typerow')?[el('small',typePick===type?'Click to show every mod again':'Click to show only the mods that add '+(PAIR[type]?'it, '+madeFrom(type).replace(' + ',' or '):'it'),'cue')]:[]));
-    p.hidden=false;
-    // beside the panel, never over the numbers
-    const r=node.getBoundingClientRect(), side=(node.closest('#stats,#preview')||node).getBoundingClientRect(), right=side.right+8+p.offsetWidth<innerWidth&&side.left<innerWidth/2;
-    p.style.left=(right?side.right+8:Math.max(8,side.left-p.offsetWidth-8))+'px';
-    p.style.top=Math.max(8,Math.min(innerHeight-p.offsetHeight-8-parseFloat(getComputedStyle(document.body).paddingBottom),r.top+r.height/2-p.offsetHeight/2))+'px'},200)});
-  node.addEventListener('mouseleave',hidePop);
-  return node;
+  return popBeside(node,p=>{const head=el('b');if(TYPE[type]){const g=glyph(type);g.removeAttribute('title');head.append(g,' ')}head.append(name);
+    p.className='abpop statpop';p.replaceChildren(head,el('p',text),...notes.map(x=>el('small',x,'dim')),...(node.classList.contains('typerow')?[el('small',typePick===type?'Click to show every mod again':'Click to show only the mods that add '+(PAIR[type]?'it, '+madeFrom(type).replace(' + ',' or '):'it'),'cue')]:[]));},'#stats,#preview');
 }
 for(const [id,name,key] of [['cap','Capacity','Capacity'],['statuslab','Statuses on target','Statuses on target'],['combolab','Combo','Combo']])explain($(id),name,key,HELP[key]);
 explain($('cond').parentElement,'Conditional bonuses','Conditional bonuses',HELP['Conditional bonuses']);

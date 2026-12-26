@@ -93,7 +93,8 @@ function drawPage(x){
   info.append(link('Open the wiki page',wiki(x)));head.append(cxPic({...x,file:CX.file,group:x.type},'cxart'),info);
   const tabs=el('div',null,'bar'), pane=el('div');
   const overview=()=>{const out=[];
-    const stats=[['Health','health'],['Shields','shield'],['Armor','armor'],['Energy','power'],['Sprint speed','sprintSpeed'],['Mastery rank','masteryReq'],['Fire rate / attack speed','fireRate'],['Magazine','magazineSize'],['Reload (s)','reloadTime'],['Multishot','multishot'],['Riven disposition','disposition'],['Base drain','baseDrain']].filter(([,f])=>x[f]!=null);
+    if(x.versions)out.push(enemyPanel(x));
+    const stats=[['Health','health'],['Shields','shield'],['Armor','armor'],['Energy','power'],['Sprint speed','sprintSpeed'],['Mastery rank','masteryReq'],['Fire rate / attack speed','fireRate'],['Magazine','magazineSize'],['Reload (s)','reloadTime'],['Multishot','multishot'],['Riven disposition','disposition'],['Base drain','baseDrain']].filter(([,f])=>x[f]!=null&&!x.versions);
     if(x.criticalChance!=null)stats.push(['Critical chance','criticalChance'],['Critical multiplier','criticalMultiplier'],['Status chance','procChance']);
     if(stats.length){const t=el('table');for(const [label,f] of stats){const tr=flag(el('tr'),f);tr.append(el('td',label),el('td',String(['criticalChance','procChance'].includes(f)?num(x[f]*100)+'%':num(x[f]))));t.append(tr)}out.push(section('Base stats',null,t))}
     const dmg=Object.entries(x.damage&&typeof x.damage==='object'?x.damage:{}).filter(([k,v])=>v>0&&k!=='total');
@@ -102,9 +103,10 @@ function drawPage(x){
     if(x.abilities?.length){const list=el('div');for(const a of x.abilities){const row=el('div',null,'abil'),t=el('div');t.append(el('b',a.name),el('p',clean(a.description||''),'dim'));row.append(pic(a,'abimg'),t);list.append(row)}out.push(section('Abilities','abilities',list))}
     if(x.levelStats)out.push(section('By rank','levelStats',table(['Rank','Effect'],x.levelStats.map((l,i)=>[i,clean((l.stats||[]).join(' \u00b7 '))]))));
     if(x.rewards)out.push(section('Rewards','rewards',table(['Item','Rarity','Intact','Exceptional','Flawless','Radiant'],Object.entries(x.rewards).map(([n,r])=>[n,r.rarity,...['Intact','Exceptional','Flawless','Radiant'].map(k=>r.chance[k]!=null?r.chance[k]+'%':null)]))));
-    if(x.resistances?.length)out.push(section('Resistances','resistances',table(['Layer','Amount','Damage modifiers'],x.resistances.map(r=>[r.type,r.amount,(r.affectors||[]).map(a=>a.element+' '+(a.modifier>0?'+':'')+num(a.modifier*100)+'%').join(', ')]))));
+    if(x.resistances?.length&&CX.file!=='Enemy')out.push(section('Resistances','resistances',table(['Layer','Amount','Damage modifiers'],x.resistances.map(r=>[r.type,r.amount,(r.affectors||[]).map(a=>a.element+' '+(a.modifier>0?'+':'')+num(a.modifier*100)+'%').join(', ')]))));
     if(x.planets||x.missions)out.push(section('Where it appears',null,...[['Planets',x.planets],['Missions',x.missions]].filter(r=>r[1]).map(([k,v])=>{const p=el('p');p.append(el('b',k+': '),v.join(', '));return p})));
-    if(x.wikiOnly)out.push(el('p','From the Warframe wiki, checked 2026-12-25. This page does not update by itself. Numbers are base values, before level scaling.','dim'));
+    if(x.versions)out.push(el('p','Stats, weaknesses and level scaling: WARFRAME Wiki, checked 2026-12-26. They do not update by themselves.','dim'));
+    else if(CX.file==='Enemy')out.push(el('p','The wiki has no stats for this enemy, so these are the community database\'s base numbers. It lists no level scaling or weaknesses.','dim'));
     return out};
   const acquisition=()=>{const out=[], e=x.extra;
     if(e){const s=section('Farming guide',null,...e.notes.map(n=>el('p',n)),table(['Component','Source','Drop chance','Expected stages','To craft'],e.parts.map(p=>[p.name,p.where,p.chance,p.stages,p.craft])));
@@ -113,7 +115,7 @@ function drawPage(x){
     for(const p of x.parts){if(!p.drops.length&&!p.recipe)continue;const s=section(p.name+(p.count>1?' \u00d7 '+p.count:''),'components');
       if(p.recipe){const c=el('p');c.append(el('b','To craft: '),craftText(p.recipe));s.append(c)}
       s.append(p.drops.length?dropTable(p.drops,p.more):el('p','No drop source listed for this part.','dim'));out.push(s)}
-    if(x.drops.length)out.push(CX.file==='Enemy'?section('What it drops','drops',dropTable(x.drops,x.dropsMore,'Item')):section('Drops from','drops',dropTable(x.drops,x.dropsMore)));
+    if(x.drops.length)out.push(CX.file==='Enemy'?section('What it drops','drops',dropTable(x.drops,x.dropsMore,'Item'),...(x.wikiDrops?[el('p','From the WARFRAME Wiki, checked 2026-12-26.','dim')]:[])):section('Drops from','drops',dropTable(x.drops,x.dropsMore)));
     if(CX.file==='Enemy'){if(!out.length)out.push(section('What it drops',null,el('p','The drop data lists nothing for this enemy. Check the wiki page above.','dim')))}
     else if(!out.length||(!e&&!x.drops.length&&x.parts.every(p=>!p.drops.length)))out.push(section('Where to get it',null,el('p','The drop data has no source for this. It may come from the market, a quest, a syndicate, a dojo, or be too new for the data. Check the wiki page above.','dim')));
     return out};
