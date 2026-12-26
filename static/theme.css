@@ -154,7 +154,9 @@ a{color:var(--hi);text-underline-offset:3px}
 /* ---- scale the mod screen with the window: width AND height, game-shaped slots ---- */
 @media(min-width:1001px){
   #upgrade{--n:4;--cw:clamp(170px,calc((50vh - 150px) / 3 * 1.85),330px);--aw:clamp(170px,calc(var(--cw) * .72),230px)}
-  .up{grid-template-columns:300px minmax(0,1fr) var(--aw);grid-template-rows:auto minmax(250px,1fr);height:calc(100vh - var(--nav) - 70px - var(--tk))}
+  .up{grid-template-columns:300px minmax(0,1fr) var(--aw);grid-template-rows:auto minmax(250px,1fr);flex:1 1 0;min-height:0}
+  /* the page is as tall as the window, also when the buttons beside the title need a second line */
+  #upgrade:not([hidden]){display:flex;flex-direction:column;height:calc(100vh - var(--nav) - var(--tk))}
   .up.noside{grid-template-columns:300px minmax(0,1fr)}
   /* the stats run the full height on the left, like the coach on the right; the mod list sits between them */
   #stats{grid-row:1/3;max-height:none;height:0;min-height:calc(100% - 8px);margin-bottom:8px;overflow:hidden auto}
@@ -162,8 +164,9 @@ a{color:var(--hi);text-underline-offset:3px}
   #slots{justify-content:center;row-gap:3px}
   #collection{display:flex;flex-direction:column;min-height:0;margin-bottom:8px}
   /* whole rows of mods that fill the panel; fitList in app.js picks how many (--rows) and how tall (--rh) */
-  #list{--rh:100px;flex:1;height:0;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:calc(var(--rh) * 1.4);
+  #list{--rh:100px;flex:1;height:0;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:var(--rw,140px);
     grid-template-rows:repeat(var(--rows,2),var(--rh));align-content:start;justify-content:start;overflow:scroll hidden}
+  #list.few .plate small{-webkit-line-clamp:3}
   #list .mod{height:100%}#list .mod .face{height:100%;aspect-ratio:auto}
 }
 .face{height:auto;aspect-ratio:1.85;container-type:inline-size}
@@ -491,7 +494,27 @@ button.wide{width:100%;padding:9px;border-color:var(--gold);color:var(--gold-hi)
 /* here the open coach needs the room: its own close button does what the switch would */
 @media(min-width:1001px) and (max-width:2100px){.csw small,.up.coaching #sidesw{display:none}.csw b{font-size:15px}#sidesw .switch{gap:6px;padding-inline:10px}
   .up.noside{--aw:0px}} /* companions have no arcanes: their mods take that room */
-@media(min-width:1001px) and (max-width:1320px){#upgrade{--aw:150px}.up:not(.coaching){grid-template-columns:minmax(250px,min-content) minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(132px,1fr)}.up:not(.coaching) .csw b{font-size:13px}}
+/* from here down the switches stand on top of the stats, so the slots get its column */
+@media(min-width:1001px) and (max-width:1500px){
+  .up:not(.coaching){grid-template-columns:minmax(300px,min-content) minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(0,1fr)}
+  .up:not(.coaching) #sidesw{grid-column:1;justify-self:stretch;gap:6px}.up:not(.coaching) #sidesw .switch:not([hidden]){box-sizing:border-box;height:38px}
+  .up:not(.coaching) #stats{margin-top:48px;min-height:calc(100% - 56px)}
+  .up:not(.coaching):has(#foesw:not([hidden])) #stats{margin-top:92px;min-height:calc(100% - 100px)}
+}
+@media(min-width:1001px) and (max-width:1320px){
+  #upgrade{--aw:140px}.up,.up.coaching{column-gap:12px;grid-template-rows:auto minmax(300px,1fr)} /* its buttons take two or three lines here */
+  .up:not(.coaching){grid-template-columns:minmax(250px,min-content) minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(0,1fr)}
+  #stats .dps b{font-size:16px}#stats .dps>div{padding:5px 4px}#stats .mathbtn{flex-basis:46px;font-size:12px}
+  #stats .typerow td{white-space:nowrap;padding-inline:4px}
+  #upgrade>.bar h1{font-size:26px}#upgrade>.bar button{padding-inline:8px}
+  #slots .plate b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(min-width:1001px) and (max-width:1150px){
+  #upgrade{--aw:120px}#stats .abil-ic{width:46px;height:46px}
+  .up.coaching,.up.coaching.noside{grid-template-columns:0 minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(0,1fr) 260px}
+}
+@media(max-width:1000px){.up.noside{grid-template-columns:1fr}.up.noside #collection{grid-column:auto}}
+@media(min-width:1001px) and (max-width:1320px) and (min-height:850px){#slots .face{aspect-ratio:1.5}}
 @media(max-width:1000px){#sidesw,#coach,#foes{grid-column:auto;justify-self:stretch}#coachbody,#foesbody{max-height:70vh}}
 
 /* ---- enemy matchup, in the coach's place ---- */
