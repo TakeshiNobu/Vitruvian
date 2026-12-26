@@ -310,7 +310,7 @@ impl Store {
         let found = match path {
             "/api/data" => {
                 let mut out = Map::new();
-                for n in FILES {
+                for n in FILES.into_iter().chain(["Archwing"]) { // that one is stored with the codex files
                     let mut rows = self.load(n);
                     if !rows.is_array() { rows = json!([]); }
                     for row in rows.as_array_mut().into_iter().flatten() {

@@ -15,7 +15,7 @@ function shotPrep(){
     for(const a of it.attacks||[]){const x=Object.hasOwn(own,a.name)&&own[a.name];if(x){a.ms??=x.ms;for(const k of ['ammo','step','dev','beam','burst','pt'])a[k]=x[k]}}
   }
 }
-const gamePanel=b=>!isPet(b.cat)&&b.cat!=='Warframes';
+const gamePanel=b=>!isPet(b.cat)&&!isSuit(b.cat);
 const upTo=(v,n)=>(+v).toLocaleString('en-US',{maximumFractionDigits:n});
 const pctOf=(v,n=1)=>upTo(v*100,n)+'%';
 // top to bottom as the game lists them, as far as screenshots of it show; the rest sit beside their own kind
@@ -194,8 +194,8 @@ function mathSteps(b,c){
 }
 function mathNotes(b,now){
   const out=[];
-  if(exItem(b.cat,b.item)&&['Ironbride','Arquebex'].includes(plain(b.item)))out.push('This weapon goes by your Necramech\'s Ability Strength, which is not added.');
-  if(frameStrength(b)&&modText(build('frame'),'Precision Intensify'))out.push('Precision Intensify raises this weapon in a mission. It is left out here, as in the game\'s Arsenal.');
+  if(MECHWEAPON[b.item])out.push('Your Necramech\'s Ability Strength is counted, as the wiki describes. Whether the game\'s Arsenal shows it too is not confirmed.');
+  if(frameStrength(b)&&!MECHWEAPON[b.item]&&modText(build('frame'),'Precision Intensify'))out.push('Precision Intensify raises this weapon in a mission. It is left out here, as in the game\'s Arsenal.');
   if(plain(b.item)==='Regulators')out.push('Peacemaker\'s damage bonus that builds while you shoot is not in these numbers. It never needs to reload, so there is no Sustained DPS.');
   if(now.calc?.math.melee&&itemOf(b).windUp&&!windUp(b,now.calc.t))out.push('Wind Up: the game shows a different time than its own data gives, and the rule is not known yet, so it is left out.');
   if(isMelee(b)&&b.cat!=='SentinelWeapons')out.push('Each move of a stance combo hits for its own multiplier. DPS here is plain hits at attack speed.');

@@ -548,3 +548,6 @@ table.gtable.shots td,table.gtable.shots th{white-space:nowrap;padding-inline:4p
 @media(min-width:1500px){#math{width:1400px}.mathcols{grid-template-columns:minmax(0,1fr) minmax(0,2.15fr)}.msteps{columns:2;column-gap:36px}.msteps>div{break-inside:avoid;padding-top:1px}}
 @media(max-width:760px){.mathcols{grid-template-columns:1fr}}
 .fmark{white-space:nowrap;color:var(--gold)}.fmark svg{width:1.35em;height:1.1em;vertical-align:-.2em;margin-right:4px}.fmark[role=img] svg{margin-right:0}
+/* ---- Archwing tab: headings between the Archwing and the Necramech ---- */
+.cardhead{display:flex;align-items:center;gap:12px;margin:4px 0 8px;font-family:var(--head);font-weight:400;font-size:15px;letter-spacing:.12em;color:var(--gold-hi)}
+.cardhead::before,.cardhead::after{content:"";flex:1;height:1px;background:var(--line)}

@@ -26,7 +26,7 @@ function frameStats(b){
 const withOnly=st=>{st.only={};for(const x of st.res.abilityLog)if(x.only&&x.k===AB_S&&!x.off)st.only[x.only-1]=(st.only[x.only-1]||0)+x.v;return st};
 const totalOf=(log,k)=>log.filter(x=>x.k===k&&!x.off&&!x.only).reduce((n,x)=>x.set?x.v-100:n+x.v,0);
 function frameKit(b){
-  const it=D.Warframes.find(x=>x.name===b.item), equipped=b.slots.map(s=>find(s.id)?.name).filter(Boolean);
+  const it=itemOf(b), equipped=b.slots.map(s=>find(s.id)?.name).filter(Boolean);
   const armor=readStat(results(b),'Armor');
   return abilityList(b,it).map((a,n)=>{const key=statKey(a.name), data=key&&STATS[key]?.o.length?STATS[key]:null;
     return {n,a,name:a.name,data,env:data?abilityInputs(data,a,equipped,armor).env:null}});
@@ -62,12 +62,13 @@ function frameStatScore(st,kit,base){ // abilities first, then staying alive, th
       n++;sum+=Math.log(Math.max(r.v/was[i].v,.05))*(COSTLY.test(r.label)?-1:1)})}
   return (n?sum/n:0)+.5*Math.log(Math.max(1,st.ehp)/Math.max(1,base.ehp))-.45*Math.log(Math.max(200-st.EFF,25)/100)+(base.energy?.15*Math.log(st.energy/base.energy):0);
 }
-const ENERGY_FIX=['Streamline','Equilibrium','Flow'];
-const ENERGY_IN=/^(Equilibrium|Rage|Hunter Adrenaline|Energy Siphon|Energy Nexus|Arcane Energize|Archon Flow)$/;
+const ENERGY_FIX={frame:['Streamline','Equilibrium','Flow'],Archwing:['System Reroute','Auxiliary Power','Kinetic Diversion'],Necramech:['Necramech Streamline','Necramech Flow','Necramech Rage']};
+const ENERGY_IN=/^(Equilibrium|Rage|Hunter Adrenaline|Energy Siphon|Energy Nexus|Arcane Energize|Archon Flow|Kinetic Diversion|Necramech Rage)$/;
 function coachFrame(b){
   const kit=frameKit(b), st=frameStats(b), base=frameStats(bare(b)), known=kit.filter(x=>x.data), missing=kit.filter(x=>!x.data);
   withOnly(st);
-  const m={kind:'frame',targets:[],syn:[],rules:[],uses:{},st,base,kit};
+  const wf=b.cat==='Warframes', noun=wf?'frame':b.cat==='Archwing'?'Archwing':'Necramech';
+  const m={kind:'frame',wf,noun,targets:[],syn:[],rules:[],uses:{},st,base,kit};
   const caps=['STR','DUR','RNG'].flatMap(s=>known.flatMap(ab=>rowCaps(ab,st,s))).filter(c=>c.cap>100||st[c.stat]<c.cap);
   m.caps=caps;
   for(const s of ['STR','DUR','RNG','EFF'])m.uses[s]=rowsUsing(kit,st,s);
@@ -86,30 +87,30 @@ function coachFrame(b){
       return v>=c.cap?cap+' is maxed at '+top+' (reached at '+c.cap+'%'+at_+').':cap+' is '+showNum(c.now,c.fmt)+c.suff+'. It tops out at '+top+' with '+c.cap+'% '+name+at_+'.'});
     const top=mine[mine.length-1], over=top&&v>top.cap+10;
     if(over){const rest=[...new Set(uses.filter(u=>!mine.some(c=>c.ab===u.ab&&(c.i===u.i||feedsRow(u,c)))).map(u=>u.label))].slice(0,3);
-      lines.push(rest.length?'Extra '+name+' past '+top.cap+'% only helps '+listText(rest)+'.':'Anything past '+top.cap+'% does nothing on this frame.')}
+      lines.push(rest.length?'Extra '+name+' past '+top.cap+'% only helps '+listText(rest)+'.':'Anything past '+top.cap+'% does nothing on this '+noun+'.')}
     if(!mine.length)lines.push('No cap in the ability formulas. It feeds '+listText([...new Set(uses.map(u=>u.ab.name))])+'.');
     if(v<100)lines.push('Below 100%, so everything it feeds is weaker than with no mods.');
     m.targets.push({state:v<100?'warn':mine.length&&v>=mine[0].cap?'good':'info',key:s,head:name+': '+pct(v)+(mine.length?' (cap '+[...new Set(mine.slice(0,3).map(c=>c.cap+'%'))].join(', ')+')':''),text:lines.join(' ')});
   }
-  m.shards=frameShardCards(b,m);
+  if(wf)m.shards=frameShardCards(b,m);
   // energy
   const costs=kit.map(ab=>{const row=ab.data&&abilityAt(ab,st).filter(r=>/energy cost/i.test(r.label)&&r.v>0).sort((x,y)=>y.v-x.v)[0];
     const plainCost=HELM.energy[ab.a.uniqueName]??helminthEntry(ab.a.uniqueName)?.energy;
     return {name:ab.name,v:row?row.v:!ab.data&&plainCost?plainCost*Math.max(200-st.EFF,25)/100:0}}).filter(x=>x.v>0).sort((x,y)=>y.v-x.v);
-  const src=b.slots.map(s=>find(s.id)?.name).filter(n=>n&&ENERGY_IN.test(n));if(L.focus==='Zenurik')src.push('Zenurik focus');
-  for(const x of frameShards())if(x&&ENERGY_SHARD.test(shardBonus(x)))src.push(shardKind(x)+' ('+shardBonus(x)+')');
-  if(!st.energy||!costs.length)m.targets.push({state:'info',head:'ENERGY',text:'The data lists no energy costs for this frame, so there is no energy advice here.'});
+  const src=b.slots.map(s=>find(s.id)?.name).filter(n=>n&&ENERGY_IN.test(n));if(wf&&L.focus==='Zenurik')src.push('Zenurik focus');
+  for(const x of wf?frameShards():[])if(x&&ENERGY_SHARD.test(shardBonus(x)))src.push(shardKind(x)+' ('+shardBonus(x)+')');
+  if(!st.energy||!costs.length)m.targets.push({state:'info',head:'ENERGY',text:'The data lists no energy costs for this '+noun+', so there is no energy advice here.'});
   else{
     const c=costs[0], casts=Math.floor(st.energy/c.v), hurts=st.res.abilityLog.filter(x=>x.k===AB_E&&x.v<0&&!x.off).map(x=>x.from);
     const low=st.EFF<75||casts<2;m.costly=!low?-1:b.slots.findIndex(s=>{const n=find(s.id)?.name;return n&&s.kind==='Mod'&&hurts.includes(n)});
     const lines=[c.name+' costs '+Math.round(c.v)+' of your '+st.energy+' energy, so a full pool is '+casts+(casts===1?' cast.':' casts.')];
     if(hurts.length)lines.push(listText([...new Set(hurts)])+' lowers your Efficiency.');
-    if(low){const have=new Set(b.slots.map(s=>family(find(s.id)?.name||''))), fix=ENERGY_FIX.filter(n=>!have.has(n)&&MODS.some(x=>x.name===n));if(fix.length)lines.push('Fixes: '+listText(fix)+(L.focus==='Zenurik'?'':', or the Zenurik focus school')+'.')}
+    if(low){const have=new Set(b.slots.map(s=>family(find(s.id)?.name||''))), fix=ENERGY_FIX[noun].filter(n=>!have.has(n)&&MODS.some(x=>x.name===n));if(fix.length)lines.push('Fixes: '+listText(fix)+(!wf||L.focus==='Zenurik'?'':', or the Zenurik focus school')+'.')}
     if(src.length)lines.push('Energy coming in from: '+listText([...new Set(src)])+'.');
     if(st.effRaw>175)lines.push('Casts stop getting cheaper at 175% Efficiency (you have '+pct(st.effRaw)+'). More only helps abilities that drain over time.');
     m.targets.push({state:low?'warn':'good',key:'EFF',head:'ENERGY ECONOMY: '+pct(st.EFF)+' Efficiency',text:lines.join(' ')});
   }
-  m.targets.push({state:st.ehp>=base.ehp*1.5?'good':'info',head:'SURVIVABILITY: '+st.ehp.toLocaleString()+' effective health',text:st.ehp>base.ehp*1.02?'That is '+(st.ehp/base.ehp).toFixed(1)+' times this frame with no mods'+(st.shardEhp?' or shards. Your shards give '+st.shardEhp.toLocaleString()+' of it':'')+'. Ability damage reduction is not included.':'Nothing here makes you tougher yet. Ability damage reduction is not included.'});
+  m.targets.push({state:st.ehp>=base.ehp*1.5?'good':'info',head:'SURVIVABILITY: '+st.ehp.toLocaleString()+' effective health',text:st.ehp>base.ehp*1.02?'That is '+(st.ehp/base.ehp).toFixed(1)+' times this '+noun+' with no mods'+(st.shardEhp?' or shards. Your shards give '+st.shardEhp.toLocaleString()+' of it':'')+'. Ability damage reduction is not included.':'Nothing here makes you tougher yet. Ability damage reduction is not included.'});
 
   // synergies: an equipped augment with the ability it changes, then links the game itself describes
   const have=b.slots.map((s,i)=>({i,s,mod:find(s.id)})).filter(x=>x.mod);
@@ -216,7 +217,7 @@ function coachWeapon(b){
   if((t['Critical Chance']||0)>0&&(t['Critical Damage']||0)>0)m.syn.push({head:'Critical chance + critical damage',slots:[],text:'Together they multiply your damage by '+critGain.toFixed(2)+', up from '+(1+cc0/100*(g0('Critical multiplier')-1)).toFixed(2)+' unmodded.'});
   m.rules.push(['Mix, don\'t stack','Bonuses of the same kind add together. Different kinds multiply. One mod each of base damage'+(melee?', attack speed':', multishot')+', crit and element beats three of the same.']);
   m.rules.push(['Order matters','Elements combine in slot order, left to right. Drag the mods around to change what they make.']);
-  if(isExaltedRole(role))m.rules.push(['Exalted weapon',frameStrength(b)?'Your Warframe\'s Ability Strength, '+upTo(frameStrength(b),2)+'%, is counted. '+(STRENGTH_ADDS[plain(b.item)]?'It adds to base damage mods, so the more Strength you have, the less those mods give.':'It multiplies with base damage mods.'):'Your Warframe\'s Ability Strength does not count here.']);
+  if(isExaltedRole(role))m.rules.push(['Exalted weapon',frameStrength(b)?'Your '+(MECHWEAPON[b.item]?'Necramech':'Warframe')+'\'s Ability Strength, '+upTo(frameStrength(b),2)+'%, is counted. '+(STRENGTH_ADDS[plain(b.item)]?'It adds to base damage mods, so the more Strength you have, the less those mods give.':'It multiplies with base damage mods.'):'Your Warframe\'s Ability Strength does not count here.']);
   m.score=weaponScore;
   m.diff=(from,to)=>{const p=results(from),q=results(to),k=dpsKey(p),x=readStat(p,k),y=readStat(q,k);
     const more=['Critical chance','Critical multiplier','Status chance','Multishot','Fire rate','Attack speed'].map(n=>[n,p.r.find(r=>r[0]===n)?.[1],q.r.find(r=>r[0]===n)?.[1]]).filter(z=>z[1]!==z[2]);
@@ -248,14 +249,14 @@ function coachPet(b){
 
 // ---------- suggestions ----------
 // "Easier" mods: ones the game puts in its ordinary drop pool (the data marks those as transmutable) with no drawback line.
-const easyMod=m=>!!m.riven||(m.transmutable===true||m.compatName==='AURA'||PET_UTILITY.includes(m.name))&&!/(^|\n)-[\d.]+%/.test(maxText(m));
+const easyMod=m=>!!m.riven||(m.transmutable===true||m.compatName==='AURA'||(['Archwing','Necramech'].includes(m.compatName)&&!/^Primed /.test(m.name))||PET_UTILITY.includes(m.name))&&!/(^|\n)-[\d.]+%/.test(maxText(m));
 const chipTest={Strength:/\+[\d.]+% Ability Strength/,Duration:/\+[\d.]+% Ability Duration/,Range:/\+[\d.]+% Ability Range/,Energy:/\+[\d.]+% (Ability Efficiency|Energy)|to Energy|energy orb/i,
   Survivability:/\+?[\d.]+%? (of )?[^\n]*\b(Health|Shield|Shields|Armor)\b|Damage Reduction/,Damage:/\+[\d.]+% (Melee )?Damage(?! to)/,Critical:/\+[\d.]+% Critical/,Status:/\+[\d.]+% Status/,
   Elements:/\+[\d.]+% (Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Tau)/,Multishot:/\+[\d.]+% Multishot/,'Fire rate':/\+[\d.]+% Fire Rate/,'Attack speed':/\+[\d.]+% Attack Speed/,
   Healing:/heal|regen|restor/i,Loot:/pickup|resource|loot|collect|credits/i};
 const coachFilter=m=>!coachOn||!coachChip||!chipTest[coachChip]||chipTest[coachChip].test(maxText(m));
 function capacity(b){
-  const used=b.slots.reduce((n,s)=>n+Math.max(0,drain(s)),0), cap=(hasReactor(role)?60:30)+builtIn()+b.slots.reduce((n,s)=>n+Math.max(0,-drain(s)),0);
+  const used=b.slots.reduce((n,s)=>n+Math.max(0,drain(s)),0), cap=ownCapacity()+builtIn()+b.slots.reduce((n,s)=>n+Math.max(0,-drain(s)),0);
   return cap-used;
 }
 function candidates(b,kind,easy=coachEasy){
@@ -305,7 +306,7 @@ function starterScreen(model){
   for(const s of used){const m=find(s.id), row=el('div',null,'coachmod');row.append(pic(m,'coachthumb'));const t=el('div');t.append(el('b',m.name),el('small',statsAt(m,s.rank).join(' · '),'dim'));row.append(t,el('small',s.kind));list.append(row)}
   const gains=model.diff(stripped(B),b);
   if(gains.length)list.prepend(el('p',gains.join(', ')));
-  list.append(el('p',(model.kind==='frame'?'Picked by scoring each mod against this frame\'s ability formulas, with some weight on survivability and energy. Your Archon shards are counted.':model.kind==='weapon'?'Picked by the damage calculator. It does not count status effect damage or faction bonuses.':'Picked for survivability, then common utility mods.')+' A place to start, not the community\'s best build. '+capacity(b)+' capacity left.','dim'));
+  list.append(el('p',(model.kind==='frame'?'Picked by scoring each mod against this '+model.noun+'\'s ability formulas, with some weight on survivability and energy.'+(model.wf?' Your Archon shards are counted.':''):model.kind==='weapon'?'Picked by the damage calculator. It does not count status effect damage or faction bonuses.':'Picked for survivability, then common utility mods.')+' A place to start, not the community\'s best build. '+capacity(b)+' capacity left.','dim'));
   const add=btn('Put it in a new config',()=>{closeAct();e.names=e.names||[];e.configs.push(structuredClone(b));e.names[e.configs.length-1]='Starter';e.active=e.configs.length-1;openUpgrade(role);say('Added as a new config. Your other configs are unchanged.')});
   add.disabled=!used.length||e.configs.length>=20;
   screen('Starter build: '+B.item,used.length?'':'Nothing to suggest',list,[add,btn('Cancel',closeAct)]);
@@ -348,7 +349,7 @@ function mark(k){const s=el('span',null,'cmark');s.innerHTML='<svg viewBox="0 0 
 function coachCard(state,head,text){const c=el('div',null,'ccard is-'+state), h=el('b');if(state!=='plain')h.append(mark(state));h.append(el('span',head));c.append(h);if(text)c.append(el('p',text));return c}
 function drawCoach(){
   clearTimeout(coachTimer);if(!coachOn||$('upgrade').hidden||!B)return;
-  const m=(B.cat==='Warframes'?coachFrame:B.cat==='Sentinels'||B.cat==='Pets'?coachPet:coachWeapon)(B);
+  const m=(isSuit(B.cat)?coachFrame:B.cat==='Sentinels'||B.cat==='Pets'?coachPet:coachWeapon)(B);
   m.notes=modNotes(B,m);coachNow=m;
   const box=$('coachbody'), top=box.scrollTop, out=[], section=(title,cards)=>{if(cards.length)out.push(el('h3',title),...cards)};
   $('coachsub').textContent='Build notes: '+B.item;

@@ -56,7 +56,7 @@ const madeFrom=k=>PAIR[k]?.map(cap1).join(' + ');
 const ownRole=r=>{const b=build(r);return !!b&&(isPet(b.cat)||b.cat==='SentinelWeapons')}; // a companion or its weapon
 function statusRoles(){
   const has=r=>{const b=build(r);return !!b&&ST_WEAPONS.includes(b.cat)};
-  const beside=r=>r==='companion'?['cweapon']:isPet(build(r)?.cat)?['exalted3']:[r]; // a companion is shown by the weapon it carries
+  const beside=r=>r==='archwing'?['archgun','archmelee']:r==='mech'?['mechgun','mechex']:r==='companion'?['cweapon']:isPet(build(r)?.cat)?['exalted3']:[r]; // a companion is shown by the weapon it carries
   return (hover==='frame'?[...TABS.Warframe,...TABS.Companion]:beside(hover)).filter(has);
 }
 const whose=roles=>roles.every(ownRole)?'your companion applies':roles.length<2?'this weapon applies':roles.some(ownRole)?'your weapons or companion apply':'your weapons apply';

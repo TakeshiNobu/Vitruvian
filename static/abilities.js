@@ -45,7 +45,7 @@ function abilitySource(build,m,rank,t,start,log,skipped,skipAt){
     const n=new Set(build.slots.map(s=>find(s.id)).filter(x=>x?.modSet===set).map(x=>x.name)).size, extra=n>=2?m.modSetValues?.[n-2]||0:0;
     if(extra)for(const k in t){const d=t[k]-(start[k]||0);if(d>0)t[k]+=d*extra}
   }
-  if(build.cat!=='Warframes')return;
+  if(!isSuit(build.cat))return;
   const table=AB_MODS[m.name];
   if(table){
     for(const k of AB_KEYS)t[k]=start[k]||0;
@@ -100,7 +100,7 @@ function abilityCard(a,n){
   const now=results(B), value=k=>parseInt(now.r.find(x=>x[0]===k)?.[1]||'100',10);
   const only=now.abilityLog.filter(x=>x.only===n+1&&x.k===AB_S).reduce((s,x)=>s+x.v,0);
   const stats={STR:value(AB_S)+only,DUR:value(AB_D),RNG:value(AB_R),EFF:Math.min(175,value(AB_E))};
-  const frame=plain(B.item), augments=MODS.filter(m=>m.compatName===frame&&statsAt(m,0).join(' ').includes(a.name+' Augment'));
+  const frame=plain(B.item), augments=MODS.filter(m=>m.compatName?.trim()===frame&&statsAt(m,0).join(' ').includes(a.name+' Augment'));
   const equipped=augments.filter(m=>B.slots.some(s=>s.id===m.uniqueName)).map(m=>m.name);
   const armor=Number(now.r.find(x=>x[0]==='Armor')?.[1])||0;
   const panel=abilityPanel(a,stats,equipped,armor);
@@ -110,7 +110,7 @@ function abilityCard(a,n){
   const foot=augments.map(m=>{const on=equipped.includes(m.name), text=statsAt(m,m.levelStats.length-1).join(' ').split(a.name+' Augment:')[1]||'';
     return el('p',m.name+(on?' (equipped): ':' (augment, not equipped): ')+clean(text),on?'good':'dim')});
   if(panel?.assumed.length)foot.push(el('small','Assumes: '+panel.assumed.join(', '),'dim'));
-  foot.push(el('small','Click to swap this ability with a Helminth one','dim'));
+  if(B.cat==='Warframes')foot.push(el('small','Click to swap this ability with a Helminth one','dim'));
   if(!panel){
     const table=el('table'), base=HELM.energy[a.uniqueName]??helminthEntry(a.uniqueName)?.energy;
     if(base)table.append(statRow('Drain',{v:Math.max(base*.25,base*(2-stats.EFF/100))},base,''));
@@ -134,9 +134,9 @@ function abilityPop(node,a,n){
   node.onmouseleave=node.onblur=hidePop;
 }
 function renderAbilities(){
-  const it=item(), box=$('abilities');box.hidden=B.cat!=='Warframes'||!it.abilities?.length;if(box.hidden)return;
+  const it=item(), box=$('abilities');box.hidden=!isSuit(B.cat)||!it.abilities?.length;if(box.hidden)return;
   const row=el('div',null,'abrow');
-  abilityList(B,it).forEach((a,n)=>{const b=btn('',()=>helminthScreen(n),'abil-ic'+(a.replaced?' helm':''));b.setAttribute('aria-label',a.name);
+  abilityList(B,it).forEach((a,n)=>{const b=btn('',()=>B.cat==='Warframes'&&helminthScreen(n),'abil-ic'+(a.replaced?' helm':''));b.setAttribute('aria-label',a.name);
     b.append(abilityPic(a),el('span',String(n+1)));abilityPop(b,a,n);row.append(b)});
   const passive=el('p',it.passiveDescription?'Passive: '+clean(it.passiveDescription):'','abpass');passive.title=passive.textContent;
   box.replaceChildren(row,passive);

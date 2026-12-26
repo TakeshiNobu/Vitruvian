@@ -58,9 +58,9 @@ function withStance(b){
   const all=MODS.filter(m=>fits(m,'Stance')), m=all.find(m=>m.polarity===b.slots[i].pol)||all[0];
   return m?withSlot(b,i,m):b;
 }
-const roomFor=()=>60+builtIn(); // with a reactor or catalyst
+const roomFor=(forma=0)=>ownCapacity(forma,true)+builtIn(); // with a reactor or catalyst
 // can these mods fit at all, with every slot polarized for the mod in it?
-const canFit=b=>b.slots.reduce((n,s)=>{const m=find(s.id);return m&&s.kind!=='Arcane'?n+drain({...s,pol:matched(s,m)}):n},0)<=roomFor();
+const canFit=b=>b.slots.reduce((n,s)=>{const m=find(s.id);return m&&s.kind!=='Arcane'?n+drain({...s,pol:matched(s,m)}):n},0)<=roomFor(5);
 // The fewest forma that make a set of mods fit. Mods may change places, except those whose order decides the elements.
 function planForma(b){
   const idx=b.slots.map((s,i)=>i).filter(i=>b.slots[i].kind==='Mod'), N=idx.length, mods=idx.map(i=>b.slots[i]);
@@ -78,12 +78,12 @@ function planForma(b){
   let extra=[{w:0,d:0,pols:{}}];
   for(const {s,i} of rest)extra=extra.flatMap(e=>rows(s,s).map(([w,d,pol])=>({w:e.w+w,d:e.d+d,pols:{...e.pols,[i]:pol}})));
   let best=null;
-  for(const [w,x] of level[N].get((1<<N)-1))for(const e of extra){if(x.d+e.d>roomFor())continue;const all=w+e.w;if(!best||all<best.all||(all===best.all&&x.d+e.d<best.d))best={all,d:x.d+e.d,x,e}}
+  for(const [w,x] of level[N].get((1<<N)-1))for(const e of extra){const all=w+e.w;if(x.d+e.d>roomFor(all))continue;if(!best||all<best.all||(all===best.all&&x.d+e.d<best.d))best={all,d:x.d+e.d,x,e}}
   if(!best)return null;
   const slots=b.slots.map((s,i)=>i in best.e.pols?{...s,pol:best.e.pols[i]}:{...s});
   for(let n=N-1,x=best.x;n>=0;n--,x=x.from){const m=mods[x.k];slots[idx[n]]={...b.slots[idx[n]],id:m.id,rank:m.rank,pol:x.pol}}
   const changed=slots.map((s,i)=>({i,kind:s.kind,pol:s.pol})).filter(x=>x.pol!==b.slots[x.i].pol);
-  return {b:{...b,slots},forma:changed.filter(x=>x.pol!=='umbra').length,umbra:changed.filter(x=>x.pol==='umbra').length,changed,left:roomFor()-best.d};
+  return {b:{...b,slots},forma:changed.filter(x=>x.pol!=='umbra').length,umbra:changed.filter(x=>x.pol==='umbra').length,changed,left:roomFor(best.all)-best.d};
 }
 
 // ---------- the search ----------
@@ -116,9 +116,9 @@ function metaBuild(b,model,goal){return atFull(()=>{
     why.set(m.uniqueName,model.diff(withSlot(plan.b,i,null),plan.b).slice(0,3).join(', ')||statsAt(m,s.rank).join(' · '))}
   const gains=model.diff(stripped(b),plan.b);
   if(model.kind==='weapon'&&goal==='status'){const x=statusDps(plan.b), y=statusDps(stripped(b));gains.unshift('Hits and status damage '+(x.total/Math.max(1,y.total)).toFixed(1)+' times the unmodded weapon')}
-  if(model.kind==='frame'){const aug=MODS.filter(m=>m.compatName===plain(b.item)&&/ Augment/.test(maxText(m)));
+  if(model.kind==='frame'){const aug=MODS.filter(m=>m.compatName?.trim()===plain(b.item)&&/ Augment/.test(maxText(m)));
     if(aug.length)notes.push('Ability augments cannot be scored, so none are in here: '+listText(aug.map(m=>m.name))+'. If your play style needs one, swap it in.')}
-  return {...plan,why,gains,notes,shards:model.kind==='frame'?bestShards(plan.b,score):[]};
+  return {...plan,why,gains,notes,shards:model.wf?bestShards(plan.b,score):[]};
 })}
 
 // ---------- the screen ----------
@@ -147,7 +147,7 @@ function metaScreen(model){
     for(const n of p.notes)box.append(el('p',n,'dim'));
     const how=model.kind==='frame'?'conditional bonuses at max':model.kind==='weapon'?'conditional bonuses at max'+(isMelee(B)?', '+META_COMBO+'x combo':'')+' and '+META_STATUSES+' status types on the target'+(RIVENS.some(m=>fits(m,'Mod'))?'. Rivens you have added are included':''):'';
     box.append(el('p','How it was picked: the calculator tried every mod in the game data'+(how?' with '+how:'')+'. '+
-      (model.kind==='weapon'?'Not counted: enemy armor and weaknesses, faction mods (swap a Bane or Expel mod in for a known enemy), and mods whose effect the calculator cannot read, such as Hunter Munitions.':model.kind==='frame'?'Not counted: augments, damage reduction from abilities, squad buffs, and arcanes that work by chance, such as Arcane Guardian.':'Not counted: companion attack and abilities.'),'dim'));
+      (model.kind==='weapon'?'Not counted: enemy armor and weaknesses, faction mods (swap a Bane or Expel mod in for a known enemy), and mods whose effect the calculator cannot read, such as Hunter Munitions.':model.kind==='frame'?'Not counted: augments, damage reduction from abilities'+(model.wf?', squad buffs, and arcanes that work by chance, such as Arcane Guardian.':' and squad buffs.'):'Not counted: companion attack and abilities.'),'dim'));
   }
   const add=btn('Put it in a new config',()=>{const c=structuredClone(p.b);c.notes='Meta build plan ('+goals.find(g=>g[0]===goal)[1]+'). '+planText(p)+(p.changed.length?' '+p.changed.map(x=>slotName(p.b,x.i)+': '+polName(x.pol)).join(', ')+'.':'');
     closeAct();e.names=e.names||[];e.configs.push(c);e.names[e.configs.length-1]='Meta';e.active=e.configs.length-1;openUpgrade(role);say('Added as a new config. The planned forma is only in this config. Tick "Conditional bonuses at max" to see its full numbers.')});
