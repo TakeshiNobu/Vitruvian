@@ -8,7 +8,7 @@ function shotPrep(){
   if(corecracker&&!corecracker.attacks?.length)corecracker.attacks=[['Normal Attack',{impact:400,puncture:75,slash:75},40,3.5,35,1.8333334],['Alt-Fire',{impact:25,puncture:25,slash:25},20,1.8,40,4.1667],['Alt-Fire Radial Attack',{impact:50,puncture:25,slash:25},20,1.8,40,4.1667]]
     .map(([name,damage,crit_chance,crit_mult,status_chance,speed])=>({name,damage,crit_chance,crit_mult,status_chance,speed}));
   for(const it of D.Primary)if(it.name==='Haalvu')for(const [i,n] of [33,34].entries())if(it.attacks?.[i]&&!Object.keys(it.attacks[i].damage||{}).length)it.attacks[i].damage={tau:n};
-  for(const it of D.Melee)if(it.name==='Shadow Clones'&&it.attacks?.[0]&&!Object.keys(it.attacks[0].damage||{}).length)it.attacks[0].damage={finisher:1500};
+  for(const it of D.Melee)if(/^Shadow Clones( Prime)?$/.test(it.name)&&it.attacks?.[0]&&!Object.keys(it.attacks[0].damage||{}).length)it.attacks[0].damage={finisher:1500};
   for(const c of gunLike)for(const it of D[c]){
     const own=Object.hasOwn(SHOTS,it.name)&&SHOTS[it.name];if(!own)continue;
     if(own['']){it.magazineSize=own[''].mag??it.magazineSize;it.reloadTime=own[''].rl??it.reloadTime} // the game's export has these wrong or not at all

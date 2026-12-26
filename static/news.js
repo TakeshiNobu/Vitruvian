@@ -48,7 +48,7 @@ function renderNews(){
     if(n.id===notePick)b.setAttribute('aria-current','true');
     b.append(el('b',n.title));if(n.date)b.append(el('small',day(n.date)));return b}));
   if(!all.length){
-    const why=notesBusy||!notes?'Loading patch notes...':!deFeed()?'Patch notes come from Digital Extremes. Turn their feed on in About to load them.':'Could not load the patch notes. '+(notes.error||'');
+    const why=notesBusy||!notes?'Loading patch notes...':!deFeed()?'Patch notes come from Digital Extremes. Turn their feed on in Settings, under Live info, to load them.':'Could not load the patch notes. '+(notes.error||'');
     nav.append(none(why));
     const p=none('You can read them on the official site: ');p.append(outLink('https://www.warframe.com/en/patch-notes/pc','Patch notes'));
     $('note').replaceChildren(p);

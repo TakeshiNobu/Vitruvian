@@ -224,7 +224,7 @@ function exactly(a,it){
   return {...a,speed:near(a.speed,it.fireRate,.006),crit_chance:near(a.crit_chance,(it.criticalChance||0)*100,.06),crit_mult:near(a.crit_mult,it.criticalMultiplier,.051),status_chance:near(a.status_chance,(it.procChance||0)*100,.06)};
 }
 // Rank 30 gives most Warframes +100 health, +100 shields and +50 energy. These gain something else (WARFRAME Wiki, Module:Warframes/data): [health, shields, armor, energy]
-const RANKS={'Baruuk':[,,,100],'Baruuk Prime':[,,,100],'Chroma Prime':[,,,100],'Dante':[90,90,,70],'Garuda':[,,,100],'Garuda Prime':[,,,100],'Grendel':[200,0],'Grendel Prime':[200,0],'Hildryn':[,500],'Hildryn Prime':[,500],
+const RANKS={'Bonewidow':[1000,200],'Voidrig':[1000,200],'Baruuk':[,,,100],'Baruuk Prime':[,,,100],'Chroma Prime':[,,,100],'Dante':[90,90,,70],'Garuda':[,,,100],'Garuda Prime':[,,,100],'Grendel':[200,0],'Grendel Prime':[200,0],'Hildryn':[,500],'Hildryn Prime':[,500],
   'Inaros':[200],'Inaros Prime':[200],'Koumei':[,,,100],'Kullervo':[200,,100],'Kullervo Prime':[200,,100],'Lavos':[200,,100],'Lavos Prime':[200,,100],'Narin':[,,,100],'Nezha':[,50],'Nezha Prime':[,50],'Nidus':[,,100],'Nidus Prime':[,,100],
   'Saryn Prime':[,,,100],'Valkyr':[,50],'Valkyr Prime':[,50],'Volt Prime':[,,,100],'Wisp':[,,,100],'Wisp Prime':[,,,100],'Xaku':[90,90,,70],'Xaku Prime':[90,90,,70],'Yareli':[,,,100],'Yareli Prime':[,,,100]};
 const maxed=it=>{const g=RANKS[it.name]||[], up=(v,n)=>v?v+n:0;return {hp:up(it.health,g[0]??100),sh:up(it.shield,g[1]??100),ar:up(it.armor,g[2]??0),en:up(it.power,g[3]??50)}};

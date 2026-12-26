@@ -33,7 +33,7 @@ async function unpackCode(text){
   // as pasted first, then without the line breaks and marks a chat may have put inside it
   for(const t of [text,text.replace(/[\s`\u200b-\u200d\u2060\ufeff]/g,'')]){
     const m=/VITRU(\d+)-([A-Za-z0-9+/]+)/.exec(t);if(!m)continue;
-    if(+m[1]>CODEVER)throw Error('That code is from a newer Vitruvian. Update the app from About, then try again.');
+    if(+m[1]>CODEVER)throw Error('That code is from a newer Vitruvian. Update the app from Settings, then try again.');
     seen=true;
     try{const x=JSON.parse(new TextDecoder().decode(await through(new DecompressionStream('deflate'),Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0)),CODEROOM)));if(x&&typeof x==='object')return x}catch{}
   }
@@ -85,7 +85,7 @@ function readShared(x){
     if(r==='frame'&&Array.isArray(x.s))e.shards=Array.from({length:5},(_,i)=>{const s=x.s[i];
       return Array.isArray(s)&&Object.hasOwn(SHARDS,s[0])&&whole(s[1],0,SHARDS[s[0]][2].length-1,-1)>=0?{c:s[0],o:s[1],tau:!!s[2]}:null});
   }
-  if(!Object.keys(data.items).length)throw Error(lost.length?'Your game data does not have '+lost.join(', ')+'. Use "Update game data" in About, then try again.':'There is no gear in that code.');
+  if(!Object.keys(data.items).length)throw Error(lost.length?'Your game data does not have '+lost.join(', ')+'. Use "Update game data" in Settings, then try again.':'There is no gear in that code.');
   return {data,rivens,lost:[...new Set(lost)]};
 }
 function readConfig(c,cat,it,rivens,lost){

@@ -30,7 +30,7 @@ fn epoch() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_se
 
 /// How much to enlarge the page for a window of this size (in Windows' own scaled units).
 /// The layout is drawn for about 1700 x 960; bigger windows get bigger text and controls, not more empty space.
-/// `size` is the choice on the About page. Never leaves less than 1010 units of width, where the narrow layout starts.
+/// `size` is the choice in Settings. Never leaves less than 1010 units of width, where the narrow layout starts.
 pub fn ui_scale(width: f64, height: f64, size: f64) -> f64 {
     let size = if size.is_finite() { size.clamp(0.5, 2.0) } else { 1.0 };
     let auto = (width / 1700.0).min(height / 960.0).clamp(1.0, 3.0);
@@ -341,6 +341,7 @@ impl Store {
             "/api/live" => Ok(self.live(get("de") != Some("0"))),
             "/api/notes" => self.notes(get("de") != Some("0"), get("force") == Some("1"), get("id")),
             "/api/about" => Ok(json!({"app": env!("CARGO_PKG_VERSION"), "data": self.version()["version"], "checked": self.version()["checked"]})),
+            "/api/patchnotes" => Ok(update::patch_notes()),
             _ => Err("not found".into()),
         };
         match found { Ok(v) => reply(200, &v), Err(e) => reply(404, &json!({"error": e.to_string()})) }

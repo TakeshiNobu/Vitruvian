@@ -31,7 +31,7 @@ async function findDraw(){
   box.replaceChildren(...findRows.map((x,i)=>{const b=btn('',()=>findOpen(x),'findrow'), t=el('span',null,'findname');b.id='find'+i;b.tabIndex=-1;b.setAttribute('role','option');
     b.onmousemove=()=>{if(findAt!==i)findMark(i)};
     const art=el('span',null,'findart');art.append(cxPic(x,''));t.append(el('b',x.name),el('small',x.sub));b.append(art,t,el('span',x.in,'findcat'));return b}),
-    ...(!list?[el('p','The codex could not be read. Open About and click "Update game data".','findnote')]:!all.length?[el('p','Nothing in the codex matches "'+typed.trim()+'".','findnote')]:
+    ...(!list?[el('p','The codex could not be read. Open Settings and click "Update game data".','findnote')]:!all.length?[el('p','Nothing in the codex matches "'+typed.trim()+'".','findnote')]:
       all.length>findRows.length?[el('p',(all.length-findRows.length)+' more. Keep typing to narrow it down.','findnote')]:[]));
   box.hidden=false;box.scrollTop=0;$('find').setAttribute('aria-expanded',true);findMark(0);
 }

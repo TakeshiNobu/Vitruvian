@@ -102,7 +102,7 @@ a{color:var(--hi);text-underline-offset:3px}
 .enter :is(#cards>:nth-child(4),#slots>:nth-child(6),#slots>:nth-child(7),.tiles>:nth-child(4),#preview){animation-delay:.23s}
 .enter :is(#slots>:nth-child(n+8),#arcanes>*,.tiles>:nth-child(n+5),.cxgrid>:nth-child(n+19),section.panel:nth-of-type(n+3)){animation-delay:.28s}
 .enter #collection{animation-delay:.32s}
-/* the app's own switch in About decides this, not Windows' "animation effects" setting: on a PC tuned for games that is often off */
+/* the app's own switch in Settings decides this, not Windows' "animation effects" setting: on a PC tuned for games that is often off */
 .calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
 #cxbody>button{display:block;margin:24px auto}
 
@@ -193,7 +193,6 @@ a{color:var(--hi);text-underline-offset:3px}
 .liverow{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(201,164,92,.14)}.liverow b{font-weight:600}
 .fistabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
 details{margin:6px 0}summary{cursor:pointer;color:var(--gold-hi)}details>div{padding:2px 0 2px 14px;font-size:13px}
-.aboutbox{padding:4px 28px 20px}.aboutbox label{margin:16px 0}
 /* ---- star chart ---- */
 #chart .pagebody{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;max-width:none}
 #chartmap{container-type:inline-size;position:relative;aspect-ratio:1620/920;width:min(100%,(100vh - var(--nav) - 80px - var(--tk))*1620/920);justify-self:center;align-self:start;}
@@ -228,8 +227,6 @@ button.polbadge:hover{border-color:var(--gold-hi)}.polbadge .caret{font-size:10p
 .face .drain{top:0;right:0;border-width:0 0 1px 1px;border-radius:0 0 0 8px}
 #polmenu button{color:var(--ivory)}#polmenu button:hover{color:var(--gold-hi)}#polmenu .pg{width:18px;height:18px}
 
-#about{width:min(640px,94vw);height:fit-content;max-height:90vh;background:linear-gradient(170deg,#1a2e2a,#08100f);border:1px solid var(--gold);padding:0}
-#aboutx{position:absolute;top:10px;right:10px;width:36px;height:36px;padding:0}
 
 /* ---- abilities ---- */
 .abil-ic{cursor:pointer}.abil-ic.helm{border-color:#4bea86}.abimg.glyph{display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--gold-hi)}

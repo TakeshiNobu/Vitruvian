@@ -19,7 +19,7 @@ async function openCodex(state){
     else if(CX.view==='list'){$('cxtitle').textContent=CX.title;const items=await getJSON('/api/codex?cat='+CX.cat);if(turn!==cxTurn)return;
       CX.items=items;if(CX.cat==='relics'){const at=g=>CXGROUPS.relics.indexOf(g);items.sort((a,b)=>at(a.group)-at(b.group)||a.name.localeCompare(b.name,'en',{numeric:true}))}$('cxopen').hidden=$('cxopen').disabled=CX.cat!=='relics';$('cxsearch').value=CX.q||'';$('cxsort').value=CX.sort||'name';drawGroups();drawList(CX.n);scrollTo(0,CX.y||0)}
     else{const page=await getJSON('/api/entry?file='+encodeURIComponent(CX.file)+'&name='+encodeURIComponent(CX.name));if(turn===cxTurn)drawPage(page)}
-  }catch(e){body.replaceChildren(el('p','Could not open this page: '+e.message+'. Open About and click "Update game data".','bad'))}
+  }catch(e){body.replaceChildren(el('p','Could not open this page: '+e.message+'. Open Settings and click "Update game data".','bad'))}
 }
 // Buttons across the top that narrow a list. The order here is the game's or the most used first, not the alphabet's.
 const CXGROUPS={warframes:['Base','Prime','Umbra','Necramech'],weapons:['Primary','Secondary','Melee','Companion','Archwing','Zaw parts'],

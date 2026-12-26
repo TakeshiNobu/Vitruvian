@@ -1,0 +1,23 @@
+/* ---- settings ---- */
+#settings{width:min(860px,94vw);height:min(680px,88vh);max-height:none;background:linear-gradient(170deg,#1a2e2a,#08100f);border:1px solid var(--gold);padding:0;overflow:hidden}
+#settings[open]{display:flex;flex-direction:column}
+#settings>header{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 6px 28px}#settings>header h2{margin:0}
+#setx{width:36px;height:36px;padding:0}
+#settabs{flex:none;display:flex;padding:0 16px;border-bottom:1px solid var(--line)}
+#settabs button{position:relative;padding:9px 12px;background:none;border:0;border-radius:0;box-shadow:none;font-family:var(--head);font-size:17px;letter-spacing:.05em;color:var(--d);white-space:nowrap}
+#settabs button:hover{color:var(--ivory)}#settabs button.on{color:var(--gold-hi)}
+#settabs button.on::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,var(--gold-hi) 22% 78%,transparent)}
+#settabs button:focus-visible{outline-offset:-3px}
+.setbody{flex:1;min-height:0;overflow:hidden auto}
+.setbody>section{padding:6px 28px 24px}.setbody>section>p{max-width:76ch;margin:6px 0}
+.setbody>section>h3{margin:20px 0 6px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:11px 0;border-bottom:1px solid rgba(201,164,92,.14);cursor:pointer}
+.setrow small{display:block;color:var(--d)}.setrow input{flex:none;width:18px;height:18px;margin:0 4px;accent-color:var(--gold)}
+.setbtns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#set-notes:not([hidden]){display:grid;grid-template-columns:190px minmax(0,1fr);height:100%;padding:0}
+#verlist,#vernote{min-height:0;overflow:hidden auto}
+#verlist{padding:14px 10px 14px 16px;border-right:1px solid var(--line)}
+#verlist .noterow{padding:7px 12px}#verlist .noterow b,#verlist .noterow small{display:block}
+#vernote{padding:16px 28px 24px}#vernote:focus-visible{outline-offset:-3px}
+#vernote header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line)}#vernote header h2{margin:0}
+#vernote .notebody{font-size:15px}
