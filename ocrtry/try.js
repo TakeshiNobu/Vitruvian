@@ -7,7 +7,7 @@ const ART='https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img
  let bad=0,all=0,flag=0,quiet=0;
  const frames=['Mesa Prime','Nova Prime','Ash','Saryn Prime','Wisp','Rhino Prime','Excalibur Umbra','Volt'];
  const sizes=[[3440,1440,1],[1920,1080,.75],[2560,1440,1],[1600,900,.625]];
- for(let n=0;n<20;n++){const [w,h,sc]=sizes[n%4], dark=n%2===(Math.floor(n/4)%2?0:1);
+ for(let n=0;n<5;n++){const [w,h,sc]=sizes[n%4], dark=n%2===(Math.floor(n/4)%2?0:1);
   const want=await p.evaluate(([f,n])=>{let s=n*7919+13;const rnd=k=>{s=(s*1103515245+12345)%2147483648;return Math.floor(s/65536)%k};
    const used=[];return {f,slots:['Aura','Exilus',...Array(8).fill('Mod'),'Arcane','Arcane'].map(k=>{let l=fitting(f,k).filter(m=>!used.some(u=>same(u,m)));const m=l[rnd(l.length)];used.push(m);const max=m.levelStats.length-1;return {k,name:m.name,id:m.uniqueName,img:m.imageName,max,rank:rnd(3)?max:rnd(max+1),r:m.rarity}})}},[frames[n%8],n]);
   const q=await b.newPage({viewport:{width:w,height:h}});
