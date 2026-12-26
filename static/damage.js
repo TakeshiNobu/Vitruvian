@@ -39,7 +39,8 @@ function deviation(b,own){
 }
 // a percentage raises the range; an added length has not been seen on the game's screen yet, so it says nothing
 function beamRange(b,own){const all=always(b,'Beam Range');return all.some(x=>x[2]==='m')?null:own*(1+all.reduce((n,x)=>n+x[1],0)/100)}
-const WINDUP={Harmony:1.99};
+// by weapon, then by how much wind up speed was equipped, in percent
+const WINDUP={Harmony:{0:1.99},Edun:{60:1.26}}, windUp=(b,t)=>WINDUP[b.item]?.[t['Heavy Attack Wind Up Speed']||0];
 const mathOn=()=>{try{return localStorage.getItem('math')!=='off'}catch{return true}};
 
 function weaponTable(b,now,base,old){
@@ -82,7 +83,7 @@ function weaponTable(b,now,base,old){
     head('Heavy Attack');
     row('Damage','Heavy attack, no crit',upTo(swing.heavy,1),upTo(swing.heavy,3)+' at 1x combo');
     row('Slam Attack','Heavy slam attack',upTo(swing.heavySlam,1),upTo(swing.heavySlam,3)+' at 1x combo, at the center of the slam');
-    if(WINDUP[b.item]&&!c.t['Heavy Attack Wind Up Speed'])fact('Wind Up',upTo(WINDUP[b.item],2)+'s');
+    if(windUp(b,c.t))fact('Wind Up',upTo(windUp(b,c.t),2)+'s');
     const at=[...r.keys()].find(k=>k.startsWith('Heavy attack at '));if(at)row(basis('Damage',at.slice(16)),at,upTo(r.get(at),0));
   }
   // damage per second: not on the game's screen, so it is kept apart and every number says what it includes
@@ -168,7 +169,7 @@ function mathNotes(b,now){
   if(exItem(b.cat,b.item)&&['Ironbride','Arquebex'].includes(plain(b.item)))out.push('This weapon goes by your Necramech\'s Ability Strength, which is not added.');
   if(frameStrength(b)&&modText(build('frame'),'Precision Intensify'))out.push('Precision Intensify raises this weapon in a mission. It is left out here, as in the game\'s Arsenal.');
   if(plain(b.item)==='Regulators')out.push('Peacemaker\'s damage bonus that builds while you shoot is not in these numbers. It never needs to reload, so there is no Sustained DPS.');
-  if(now.calc?.math.melee&&itemOf(b).windUp)out.push('Wind Up: the game shows a different time than its own data gives, and the rule is not known yet, so it is left out'+(WINDUP[b.item]?' once a mod changes it':'')+'.');
+  if(now.calc?.math.melee&&itemOf(b).windUp&&!windUp(b,now.calc.t))out.push('Wind Up: the game shows a different time than its own data gives, and the rule is not known yet, so it is left out.');
   if(isMelee(b)&&b.cat!=='SentinelWeapons')out.push('Each move of a stance combo hits for its own multiplier. DPS here is plain hits at attack speed.');
   out.push('Enemy armor, resistances, headshots and damage from status effects are not in these numbers.',...now.skipped);
   return out;
