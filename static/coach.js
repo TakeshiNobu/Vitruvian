@@ -96,7 +96,7 @@ function coachFrame(b){
   const costs=kit.map(ab=>{const row=ab.data&&abilityAt(ab,st).filter(r=>/energy cost/i.test(r.label)&&r.v>0).sort((x,y)=>y.v-x.v)[0];
     const plainCost=HELM.energy[ab.a.uniqueName]??helminthEntry(ab.a.uniqueName)?.energy;
     return {name:ab.name,v:row?row.v:!ab.data&&plainCost?plainCost*Math.max(200-st.EFF,25)/100:0}}).filter(x=>x.v>0).sort((x,y)=>y.v-x.v);
-  const src=b.slots.map(s=>find(s.id)?.name).filter(n=>n&&ENERGY_IN.test(n));if(L.focus==='Zenurik')src.push('Zenurik');
+  const src=b.slots.map(s=>find(s.id)?.name).filter(n=>n&&ENERGY_IN.test(n));if(L.focus==='Zenurik')src.push('Zenurik focus');
   for(const x of frameShards())if(x&&ENERGY_SHARD.test(shardBonus(x)))src.push(shardKind(x)+' ('+shardBonus(x)+')');
   if(!st.energy||!costs.length)m.targets.push({state:'info',head:'ENERGY',text:'The data lists no energy costs for this frame, so there is no energy advice here.'});
   else{

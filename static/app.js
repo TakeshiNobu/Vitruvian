@@ -321,7 +321,7 @@ function results(build){
     if(with_){const k=with_.toLowerCase();add({impact:'bind',puncture:'marrow',slash:'rend'}[k],dmg[k]+tau);delete dmg[k]}
     else add('tau',tau);
   }
-  if(madurai&&!talons&&ips.length)skipped.push('Phoenix Talons (Madurai): +30% physical damage. The game\'s Arsenal leaves it out (turn on Conditional bonuses to count it)');
+  if(madurai&&!talons&&ips.length)skipped.push('Phoenix Talons: +30% physical damage. The game\'s Arsenal leaves it out (turn on Conditional bonuses to count it)');
   if(talons)for(const [k,v] of ips)add(k,talon[k]=base*.3*v/ipsTotal); // Phoenix Talons: added after physical mods, never joins Bind
   for(const k in dmg)dmg[k]*=scale*link.again;
   const hit=Object.values(dmg).reduce((s,v)=>s+v,0);
@@ -471,7 +471,8 @@ function statTable(b){
     const prev=!$('upgrade').hidden&&old?.r.find(x=>x[0]===k)?.[1];
     if(typeof v==='number'&&typeof prev==='number'&&prev){const c=(v/prev-1)*100;td.append(el('div',(c>=0?'+':'')+c.toFixed(1)+'% vs pinned',c<0?'bad':'good'))}
     if(base){const c=effect(k,v,base.get(k));if(c)td.classList.add(c)}
-    tr.append(statLabel(k),td);t.append(tr)}
+    const lab=statLabel(k);if(k==='Armor'&&b.cat==='Warframes'&&L.focus==='Unairu'){const f=focusMark('Unairu');f.title='200 of this is Stone Skin, from the Unairu focus school';lab.append(' ',f)}
+    tr.append(lab,td);t.append(tr)}
   return t;
 }
 // the frame's own weapons and companions appear under it, and follow it when you swap frames
@@ -729,7 +730,7 @@ function renderStats(){
   const melee=isMelee(B);$('combolab').hidden=!usesCombo(B)&&!tandem(B);$('combo').max=isMelee(B)?comboRule(B).max:13;
   // Condition Overload on melee; a few gun mods (Galvanized) count statuses too
   $('statuslab').hidden=!melee&&!evoCountsStatuses(B)&&!B.slots.some(s=>{const m=find(s.id);return m&&/per Status Type/i.test(statsAt(m,s.rank).join(' '))});
-  const now=results(B);const odd=petMisfits();if(odd.length)$('out').prepend(el('p','The game does not let you put '+odd.join(', ')+' here.','bad'));$('out').append(...feedList(now));if(now.skipped.length){$('out').append(el('h3','Not counted'));now.skipped.forEach(x=>$('out').append(el('p',x,'dim')))}
+  const now=results(B);const odd=petMisfits();if(odd.length)$('out').prepend(el('p','The game does not let you put '+odd.join(', ')+' here.','bad'));$('out').append(...feedList(now));if(now.skipped.length){$('out').append(el('h3','Not counted'));now.skipped.forEach(x=>$('out').append(marked('p',x,'dim')))}
   renderCoach();
 }
 function renderForma(){
@@ -749,12 +750,30 @@ const FOCUS={
   Naramon:[['Power Spike','Melee combo drains 5 at a time instead of resetting'],['Affinity Spike','+45% melee affinity']],
   Unairu:[['Stone Skin','+200 armor',true]],
   Zenurik:[['Energy Pulse','Energy pickups give 50% more over 5s'],['Inner Might','One ability cast costs no energy, every 60s']]};
+// the schools' own symbols, redrawn as lines so they stay sharp next to small text
+const FOCUSPATH={Madurai:'M95 76C82 58 32 58 30 98c-1 26 22 40 44 40 36 0 24-40 44-62 14-15 52-14 52 22 0 40-48 50-64 24M95 76c-6 16-10 32-25 31-18-1-17-29 1-28 10 1 14 10 12 16M106 122c6-16 8-31 22-31 18 0 18 29 1 29-10 0-15-8-13-15',
+Vazarin:'M41 84C58 36 112 32 142 65M51 102c28-44 100-38 108 13M56 97c42-10 82 26 38 62',
+Naramon:'M99 168V122M38 56l61 62 62-62M38 91l61 42 62-42M70 50l29 30 29-30M99 48v1',
+Unairu:'M100 48v102M100 48L46 125l54 25 54-25ZM75 58 32 105l21 2M125 58l43 47-21 2M75 58l6 12M125 58l-6 12',
+Zenurik:'M41 70 16 100l25 30 23-30ZM159 70l-23 30 23 30 25-30ZM67 74h66M82 100h36M67 126h66'};
+function focusMark(school,text){ // the symbol alone, or with "Madurai focus" beside it
+  const e=el('span',null,'fmark');e.title=school+' focus school';
+  e.innerHTML='<svg viewBox="10 28 180 148" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+FOCUSPATH[school]+'"/></svg>';
+  if(text)e.append(school+' focus');else{e.setAttribute('role','img');e.setAttribute('aria-label',e.title)}return e}
+// text that names a focus passive gets its school's mark right after the name, wherever the app says it
+const FOCUSOF=Object.fromEntries(Object.entries(FOCUS).flatMap(([school,list])=>list.map(x=>[x[0],school])));
+const FOCUSNAME=new RegExp('('+Object.keys(FOCUSOF).join('|')+')');
+function marked(tag,text,cls){
+  const e=el(tag,null,cls);
+  for(const part of String(text).split(FOCUSNAME)){if(part)e.append(part);if(Object.hasOwn(FOCUSOF,part))e.append(' ',focusMark(FOCUSOF[part],1))}
+  return e}
 function renderFocus(){
   const pickf=el('select'), list=el('div');
   pickf.append(new Option('None',''),...Object.keys(FOCUS).map(k=>new Option(k,k)));pickf.value=FOCUS[L.focus]?L.focus:'';
   pickf.onchange=()=>{L.focus=pickf.value;renderFocus();renderStats()};
   for(const [n,text,counted] of FOCUS[L.focus]||[]){const p=el('p');p.append(el('b',n),' '+text,el('small',counted===true?'counted in stats':counted||'not a stat, not counted',counted?'good':'dim'));list.append(p)}
-  $('focus').replaceChildren(el('h3','Focus school'),pickf,list);
+  const h=el('h3','Focus school');if(FOCUS[L.focus])h.append(' ',focusMark(L.focus));
+  $('focus').replaceChildren(h,pickf,list);
 }
 function render(){
   $('title').textContent='Upgrades / '+B.item;
