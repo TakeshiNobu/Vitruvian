@@ -482,7 +482,7 @@ function statTable(b){
     if(typeof v==='number'&&typeof prev==='number'&&prev){const c=(v/prev-1)*100;td.append(el('div',(c>=0?'+':'')+c.toFixed(1)+'% vs pinned',c<0?'bad':'good'))}
     if(base){const c=effect(k,v,base.get(k));if(c)td.classList.add(c)}
     const lab=statLabel(k);if(k==='Armor'&&b.cat==='Warframes'&&L.focus==='Unairu'){const f=focusMark('Unairu');f.title='200 of this is Stone Skin, from the Unairu focus school';lab.append(' ',f)}
-    tr.append(lab,td);t.append(explain(tr,lab.firstChild.textContent,k))}
+    tr.append(lab,td);modRow(tr,k,k);t.append(explain(tr,lab.firstChild.textContent,k))}
   return t;
 }
 // the frame's own weapons and companions appear under it, and follow it when you swap frames
@@ -702,7 +702,7 @@ function renderList(){
   $('type').querySelector('[value=Stance]').textContent=kindName('Stance')+' mods';
   for(const o of $('type').options)o.disabled=!!o.value&&!B.slots.some(x=>x.kind===o.value);
   if($('type').selectedOptions[0]?.disabled)$('type').value='';
-  const kind=$('type').value||B.slots[sel].kind, arc=kind==='Arcane', picking=!!typePick&&kind==='Mod', q=$('search').value.toLowerCase(), pf=$('polf').value, rare=$('rarity').value;
+  const kind=$('type').value||B.slots[sel].kind, arc=kind==='Arcane', picking=pickWorks(kind), q=$('search').value.toLowerCase(), pf=$('polf').value, rare=$('rarity').value;
   const used=B.slots.filter((x,i)=>x.id&&!(i===sel&&x.kind===kind)).map(x=>find(x.id));
   const max=m=>m.levelStats.length-1; let list=(arc?ARC:[...RIVENS,...MODS]).filter(m=>takes(m,kind)&&!used.some(u=>same(u,m))&&(!pf||m.polarity===pf)&&(!rare||m.rarity===rare)&&coachFilter(m)&&(!picking||typeRank(m)>=0)&&(m.name+' '+statsAt(m,max(m)).join(' ')).toLowerCase().includes(q));
   const mode=$('sort').value;

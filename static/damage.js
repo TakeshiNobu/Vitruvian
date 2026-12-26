@@ -49,11 +49,13 @@ function bowShots(b){const it=itemOf(b), list=it.type==='Bow'?(it.attacks||[]).f
 const WINDUP={Harmony:{0:1.99},Edun:{60:1.26}}, windUp=(b,t)=>WINDUP[b.item]?.[t['Heavy Attack Wind Up Speed']||0];
 const mathOn=()=>{try{return localStorage.getItem('math')!=='off'}catch{return true}};
 
+// rows whose own label does not say enough on the button above the mod list
+const PICKNAME={'Status chance':'Status Chance','Heavy attack, no crit':'Heavy Attack','Heavy slam attack':'Heavy Slam'};
 function weaponTable(b,now,base,old){
   const c=now.calc, m=c.math, melee=isMelee(b), it=itemOf(b), r=new Map(now.r), used=new Set(), t=el('table',null,'gtable'), many=m.pellets>1;
   const head=text=>{const tr=el('tr'),th=el('th',text);th.colSpan=2;tr.append(th);t.append(tr)};
-  // the pop-up that explains a row, and on the mod screen the click on a damage type
-  const helped=(tr,key,text)=>{const k=key.endsWith(' per hit')&&key.slice(0,-8), name=TYPE[k]?cap1(k):tr.cells[0].firstChild.textContent;if(TYPE[k]&&!$('upgrade').hidden&&!b.bare)typeRow(tr,k);return explain(tr,name,key,text)};
+  // the pop-up that explains a row, and on the mod screen the click that shows its mods
+  const helped=(tr,key,text)=>{const k=key.endsWith(' per hit')&&key.slice(0,-8), name=TYPE[k]?cap1(k):tr.cells[0].firstChild.textContent;modRow(tr,key,PICKNAME[key]||name);return explain(tr,name,key,text)};
   const rowOf=(r,base)=>(label,key,text,exact)=>{if(!r.has(key))return;used.add(key);
     const tr=el('tr'), td=el('td',text), c_=base&&effect(key,r.get(key),base.get(key));if(c_)td.classList.add(c_);if(exact)td.title=exact;
     tr.append(typeof label==='string'?el('td',label):label,td);t.append(helped(tr,key))};
@@ -120,7 +122,7 @@ function weaponTable(b,now,base,old){
   const strip=el('div',null,'dps'), cell=(name,key,v,tag)=>{if(!r.has(key))return;used.add(key);const d=el('div'), under=el('small',tag,'tag'), was=old&&old.r.find(x=>x[0]===key)?.[1];
     d.append(el('small',name),el('b',upTo(v,v<1000&&!/DPS/.test(key)?1:0)),under);d.title=upTo(v,3);
     if(was&&r.get(key)!==was){const p=(r.get(key)/was-1)*100;under.append(el('small',(p>=0?'+':'')+p.toFixed(1)+'% vs pinned',p<0?'bad':'good'))}
-    strip.append(explain(d,name,key))};
+    modRow(d,key,name);strip.append(explain(d,name,key))};
   cell(melee?'Average hit':shots.length?'Avg '+BOWSHOT.exec(it.attacks[b.attack||0].name)[1].toLowerCase()+' shot':'Average shot','Average damage per '+(melee?'hit':'shot'),m.shot,m.ms>1?'x '+upTo(m.ms,2)+', with crits':'with crits');
   cell(melee?'DPS':'Burst DPS',melee?'Average DPS (hits only)':'Burst DPS',m.burst,melee?'hits only':m.charge?'charging included':'trigger held');
   cell('Sustained DPS','Sustained DPS',m.sustained,'reloads included');
