@@ -7,11 +7,32 @@ use std::path::Path;
 const LATEST: &str = "https://api.github.com/repos/TakeshiNobu/Vitruvian/releases/latest";
 const DOWNLOADS: &str = "https://github.com/TakeshiNobu/Vitruvian/releases/download/";
 
-struct Release { version: String, exe: String, sum: String }
+/// Every release-notes/<version>.md, gathered by build.rs.
+const NOTES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/patch_notes.rs"));
+
+struct Release { version: String, notes: String, exe: String, sum: String }
 
 fn number(v: &str) -> Option<(u32, u32, u32)> {
     let mut p = v.trim_start_matches('v').split('.').map(|x| x.parse().ok());
     Some((p.next()??, p.next()??, p.next()??))
+}
+
+/// A notes file may open with its release date as `<!-- 2026-12-26 -->`, which GitHub does not display.
+fn dated(text: &str) -> (Option<&str>, &str) {
+    let text = text.trim();
+    match text.strip_prefix("<!--").and_then(|t| t.split_once("-->")) {
+        Some((date, rest)) => (Some(date.trim()), rest.trim()),
+        None => (None, text),
+    }
+}
+
+/// Vitruvian's own patch notes up to this version, newest first.
+pub fn patch_notes() -> Value {
+    let current = number(env!("CARGO_PKG_VERSION"));
+    let mut all: Vec<_> = NOTES.iter().filter_map(|(v, text)| Some((number(v)?, v, dated(text))))
+        .filter(|n| Some(n.0) <= current).collect();
+    all.sort_by_key(|n| std::cmp::Reverse(n.0));
+    all.into_iter().map(|(_, v, (date, text))| json!({"version": v, "date": date, "text": text})).collect()
 }
 
 /// The release to install, or None when `current` is already the newest.
@@ -23,6 +44,7 @@ fn newer(release: &Value, current: &str) -> Res<Option<Release>> {
         .filter(|u| u.starts_with(DOWNLOADS)).map(String::from);
     Ok(Some(Release {
         version: tag.trim_start_matches('v').into(),
+        notes: dated(release["body"].as_str().unwrap_or("")).1.into(),
         exe: asset("vitruvian.exe").ok_or("that release is still being built; try again in a few minutes")?,
         sum: asset("vitruvian.exe.sha256").ok_or("that release is still being built; try again in a few minutes")?,
     }))
@@ -52,7 +74,10 @@ impl Store {
     }
 
     pub fn app_check(&self) -> Res<Value> {
-        Ok(json!({"latest": self.latest()?.map(|r| r.version)}))
+        Ok(match self.latest()? {
+            Some(r) => json!({"latest": r.version, "notes": r.notes}),
+            None => json!({"latest": null}),
+        })
     }
 
     pub fn app_install(&self) -> Res<Value> {
@@ -81,6 +106,18 @@ mod tests {
         assert!(newer(&release("v1.3.9", DOWNLOADS), "1.4.0").unwrap().is_none());
         assert_eq!(newer(&release("v1.10.0", DOWNLOADS), "1.9.0").unwrap().unwrap().version, "1.10.0");
         assert!(newer(&release("v2.0.0", "https://example.com/"), "1.4.0").is_err());
+    }
+
+    #[test]
+    fn patch_notes_cover_this_version_and_run_newest_first() {
+        let notes = patch_notes();
+        let notes = notes.as_array().unwrap();
+        assert_eq!(notes[0]["version"], env!("CARGO_PKG_VERSION"));
+        let order: Vec<_> = notes.iter().map(|n| number(n["version"].as_str().unwrap()).unwrap()).collect();
+        assert!(order.windows(2).all(|w| w[0] > w[1]));
+        assert!(notes.iter().all(|n| !n["text"].as_str().unwrap().is_empty() && !n["text"].as_str().unwrap().contains("<!--")));
+        assert_eq!(dated("<!-- 2026-12-26 -->\r\n- A"), (Some("2026-12-26"), "- A"));
+        assert_eq!(dated("- A\n"), (None, "- A"));
     }
 
     #[test]

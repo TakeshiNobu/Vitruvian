@@ -127,7 +127,7 @@ function rivenEditor(m){
   const owner=old&&!rivenFits(m)?D[cat].find(x=>rivenBase(x.name)===rivenBase(weapon)):item(), kind=rivenKind({cat,item:owner?.name});
   const list=rivenStats(kind), power=owner?.omegaAttenuation||1.2, sure=cat!=='SentinelWeapons';
   for(const s of old?.stats||[])if(!list.some(x=>x.tag===s.tag))list.push({...s,size:0,pre:'',suf:''}); // keep a stat the game has since dropped
-  if(!list.length){screen('Rivens','',el('p','The game data on this computer has no riven stats. Use "Update game data" on the About page, then try again.'),[btn('Close',closeAct)]);return}
+  if(!list.length){screen('Rivens','',el('p','The game data on this computer has no riven stats. Use "Update game data" in Settings, then try again.'),[btn('Close',closeAct)]);return}
   const variants=[...new Set(D[cat].filter(x=>!x.bound&&rivenBase(x.name)===rivenBase(weapon)).map(x=>x.name))];
   let pol=old?.polarity||'madurai';
   const field=(label,node,cls)=>{const l=el('label',null,'rivfield '+(cls||''));l.append(el('span',label),node);return l};
