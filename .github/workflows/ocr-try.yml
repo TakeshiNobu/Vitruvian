@@ -13,3 +13,10 @@ jobs:
           sleep 3
           curl -s -XPOST -H 'X-Planner: 1' http://127.0.0.1:8766/api/update -d '{}' | head -c 300; echo
           cd ocrtry && node try.js
+          cd ..
+          cargo test --locked 2>&1 | grep -E "^test|panicked|error"
+          cargo build --locked 2>&1 | tail -2
+          mkdir app && cp target/debug/vitruvian.exe app/ && cp -r root/data app/
+          find target -name WebView2Loader.dll | head -1 | xargs -I{} cp {} app/ || true
+          (cd app && WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222" ./vitruvian.exe > app.log 2>&1 &)
+          sleep 12; cd ocrtry && node app.js; ls ../app/builds

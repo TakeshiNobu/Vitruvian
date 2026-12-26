@@ -35,7 +35,7 @@ const ART='https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img
   for(let i=0;i<14;i++)H+=card(X-2.0*P+(i%7)*1.02*P,Y+(1.9+.555*(i>6))*P,lib[(i*3+n)%40]);
   await q.setContent(`<style>@import url(https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;500;700&display=block);body{margin:0;overflow:hidden;font-family:"Roboto Condensed";color:${ink};background:radial-gradient(circle at 30% 40%,${dark?'#1f2b35':'#f2f7f7'},${back})}</style>${H}`,{waitUntil:'networkidle'});
   await q.evaluate(()=>document.fonts.ready);
-  const png=await q.screenshot();if(process.env.SAVE)require('fs').writeFileSync('/tmp/w/syn'+n+'.png',png);await q.close();
+  const png=await q.screenshot();if(n===0||n===4)require('fs').writeFileSync('shot'+n+'.png',png);if(process.env.SAVE)require('fs').writeFileSync('/tmp/w/syn'+n+'.png',png);await q.close();
   const t=Date.now();const said=[];p.removeAllListeners('response');p.on('response',async r=>{if(r.url().endsWith('readshot'))said.push(...(await r.json().catch(()=>({}))).lines?.map(l=>l.text)||[])});
   const got=await p.evaluate(async s=>{try{const cv=await shotCanvas(await(await fetch('data:image/png;base64,'+s)).blob());const r=await readShot(cv);return {f:r.frame,fs:r.frameSure,n:r.name,st:r.stats,s:r.slots.map(s=>({id:s.id,name:find(s.id)?.name,rank:s.rank,check:s.check,sure:s.sure,why:s.why,cut:s.cut,lines:s.said,v:s.marks?.map(Math.round)}))}}catch(e){return {err:e.message}}},png.toString('base64'));
   console.log(`== ${n} ${w}x${h} ${dark?'dark':'light'} ${Date.now()-t} ms: want ${want.f}, got ${got.f} sure=${got.fs} name="${got.n}" ${JSON.stringify(got.st)} ${got.err||''}`);

@@ -42,3 +42,19 @@ pub fn read(png: &[u8]) -> Res<Value> {
 
 #[cfg(not(windows))]
 pub fn read(_: &[u8]) -> Res<Value> { Err("Reading a picture needs Windows.".into()) }
+
+#[cfg(all(test, windows))]
+mod tests {
+    #[test]
+    fn reads_a_mod_name() {
+        let png = include_bytes!("ocr-test.png");
+        let got = match super::read(png) {
+            Err(e) if e.to_string().contains("no text reader") => return, // this Windows came without one
+            r => r.unwrap(),
+        };
+        assert_eq!(got["lines"][0]["text"], "Primed Flow");
+        let first = &got["lines"][0]["words"][0]; // [text, x, y, width, height]
+        assert!(first[1].as_f64().unwrap() > 20.0 && first[4].as_f64().unwrap() > 15.0);
+        assert!(super::read(b"not a picture").is_err());
+    }
+}
