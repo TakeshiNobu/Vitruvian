@@ -18,8 +18,10 @@ function metaGoals(model){
   if(model.kind==='weapon')return [['status','Hits and status damage'],['hits','Hits only']];
   return [['tank','Survivability']];
 }
+const foeOf=goal=>goal.startsWith('foe:')?FOES.find(f=>'foe:'+f.id===goal):null; // the enemy matchup asks for the best mods against one enemy
 function metaScorer(goal,model,b){
   if(model.kind==='pet')return model.score;
+  const foe=foeOf(goal);if(foe){const auras=foeAuras();return x=>{const w=foeWeapon(x);return w?Math.log(Math.max(1,foeFight(w,foe,foeSet,auras,false).dps)):0}}
   if(model.kind==='weapon')return goal==='hits'?weaponScore:x=>Math.log(Math.max(1,statusDps(x).total));
   const kit=frameKit(stripped(b)), base=model.base, flat={STR:100,DUR:100,RNG:100,EFF:100};
   // many mod sets end at the same stats, so each set of stats is only scored once
@@ -40,7 +42,7 @@ function statusDps(b){
   const x=c.math, hits=x.sustained??x.burst, rate=x.shot?hits/x.shot:0; // shots a second, reloads included
   const crit=1+c.cc*(c.cm-1), procs=c.sc*x.ms*rate, pc=k=>(c.t[k]||0)/100;
   const each={};for(const k in c.dmg)each[k]=procs*c.dmg[k]/c.hit;
-  for(const k of ['slash'])for(const f of followUps(b,k,c.rate))each[k]=(each[k]||0)+(each[f.on]||0)*f.pct/100;
+  for(const k of ['slash'])for(const f of followUps(b,k,c))if(f.on)each[k]=(each[k]||0)+(each[f.on]||0)*f.pct/100;
   let dots=0;
   for(const k in each){const S=STATUS[k];if(!S?.dot)continue;const name=cap1(k), ticks=Math.floor(S.dur*Math.max(0,1+pc('Status Duration'))+1e-9);
     dots+=each[k]*c.base*S.dot*c.scale*(S.elem?1+pc(S.elem):1)*(1+pc('Status Damage')+pc(name+' Status Damage'))*ticks*crit}
@@ -116,6 +118,7 @@ function metaBuild(b,model,goal){return atFull(()=>{
     why.set(m.uniqueName,model.diff(withSlot(plan.b,i,null),plan.b).slice(0,3).join(', ')||statsAt(m,s.rank).join(' · '))}
   const gains=model.diff(stripped(b),plan.b);
   if(model.kind==='weapon'&&goal==='status'){const x=statusDps(plan.b), y=statusDps(stripped(b));gains.unshift('Hits and status damage '+(x.total/Math.max(1,y.total)).toFixed(1)+' times the unmodded weapon')}
+  if(foeOf(goal)){const v=score(plan.b)-score(b);gains.splice(0,gains.length,v>.005?'About '+foeAhead(Math.exp(v),1)+' more damage to this enemy than the setup on screen, at the same settings':'The setup on screen already does as much to this enemy')}
   if(model.kind==='frame'){const aug=MODS.filter(m=>m.compatName?.trim()===plain(b.item)&&/ Augment/.test(maxText(m)));
     if(aug.length)notes.push('Ability augments cannot be scored, so none are in here: '+listText(aug.map(m=>m.name))+'. If your play style needs one, swap it in.')}
   return {...plan,why,gains,notes,shards:model.wf?bestShards(plan.b,score):[]};
@@ -128,8 +131,8 @@ function planText(p){
   return 'Needs '+[p.forma?p.forma+' forma':'',p.umbra?p.umbra+' Umbra Forma':''].filter(Boolean).join(' and ')+' on top of the slots you have now.';
 }
 function slotName(b,i){const s=b.slots[i];return s.kind==='Mod'?'slot '+(b.slots.slice(0,i+1).filter(x=>x.kind==='Mod').length):s.kind}
-function metaScreen(model){
-  const goals=metaGoals(model), goal=goals.some(g=>g[0]===metaGoal[model.kind])?metaGoal[model.kind]:goals[0][0], e=L.items[role];
+function metaScreen(model,only){
+  const foe=only&&foeOf(only), goals=foe?[[only,'against '+foe.name]]:metaGoals(model), goal=foe?only:goals.some(g=>g[0]===metaGoal[model.kind])?metaGoal[model.kind]:goals[0][0], e=L.items[role];
   const p=metaBuild(B,model,goal), box=el('div',null,'coachstart');
   if(goals.length>1){const row=el('div',null,'coachgoals');row.append(el('span','Build it for:'),...goals.map(([k,n])=>{const x=btn(n,()=>{metaGoal[model.kind]=k;metaScreen(model)},'cchip'+(k===goal?' on':''));x.setAttribute('aria-pressed',k===goal);return x}));box.append(row)}
   const used=p?p.b.slots.map((s,i)=>({s,i})).filter(x=>x.s.id):[];
@@ -147,10 +150,10 @@ function metaScreen(model){
     for(const n of p.notes)box.append(el('p',n,'dim'));
     const how=model.kind==='frame'?'conditional bonuses at max':model.kind==='weapon'?'conditional bonuses at max'+(isMelee(B)?', '+META_COMBO+'x combo':'')+' and '+META_STATUSES+' status types on the target'+(RIVENS.some(m=>fits(m,'Mod'))?'. Rivens you have added are included':''):'';
     box.append(el('p','How it was picked: the calculator tried every mod in the game data'+(how?' with '+how:'')+'. '+
-      (model.kind==='weapon'?'Not counted: enemy armor and weaknesses, faction mods (swap a Bane or Expel mod in for a known enemy), and mods whose effect the calculator cannot read, such as Hunter Munitions.':model.kind==='frame'?'Not counted: augments, damage reduction from abilities'+(model.wf?', squad buffs, and arcanes that work by chance, such as Arcane Guardian.':' and squad buffs.'):'Not counted: companion attack and abilities.'),'dim'));
+      (foe?'Scored by damage over '+foeSet.secs+' seconds against a level '+foeSet.level+' '+foe.unit+', with its armor, its weaknesses and status effects counted. Not counted: headshots, abilities, and mods whose effect the calculator cannot read.':model.kind==='weapon'?'Not counted: enemy armor and weaknesses, faction mods (swap a Bane or Expel mod in for a known enemy), and mods whose effect the calculator cannot read, such as Hunter Munitions.':model.kind==='frame'?'Not counted: augments, damage reduction from abilities'+(model.wf?', squad buffs, and arcanes that work by chance, such as Arcane Guardian.':' and squad buffs.'):'Not counted: companion attack and abilities.'),'dim'));
   }
   const add=btn('Put it in a new config',()=>{const c=structuredClone(p.b);c.notes='Meta build plan ('+goals.find(g=>g[0]===goal)[1]+'). '+planText(p)+(p.changed.length?' '+p.changed.map(x=>slotName(p.b,x.i)+': '+polName(x.pol)).join(', ')+'.':'');
-    closeAct();e.names=e.names||[];e.configs.push(c);e.names[e.configs.length-1]='Meta';e.active=e.configs.length-1;openUpgrade(role);say('Added as a new config. The planned forma is only in this config. Tick "Conditional bonuses at max" to see its full numbers.')});
+    closeAct();e.names=e.names||[];e.configs.push(c);e.names[e.configs.length-1]=foe?foe.name:'Meta';e.active=e.configs.length-1;openUpgrade(role);say('Added as a new config. The planned forma is only in this config. Tick "Conditional bonuses at max" to see its full numbers.')});
   add.disabled=!used.length||e.configs.length>=20;
-  screen('Meta build: '+B.item,'The strongest build this app can calculate. It is not a community tier list.',box,[add,btn('Cancel',closeAct)]);
+  screen((foe?'Best against '+foe.name+': ':'Meta build: ')+B.item,'The strongest build this app can calculate. It is not a community tier list.',box,[add,btn('Cancel',closeAct)]);
 }

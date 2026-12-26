@@ -437,16 +437,17 @@ input[type=search]:placeholder-shown::-webkit-search-cancel-button{display:none}
 .cx-companions img:nth-child(n){width:190px;height:190px}.cx-companions img:nth-child(1){margin-left:-58px}.cx-companions img:last-child{margin-left:72px;width:150px;height:150px}
 
 /* ---- modding coach ---- */
-#coachsw{align-self:start;justify-self:end;width:auto;padding:8px 14px;background:var(--plate);border:1px solid var(--line);border-radius:3px;z-index:1}
-#coachsw.on{border-color:var(--hi);box-shadow:0 0 18px rgba(79,224,200,.22)}
+#sidesw{align-self:start;justify-self:end;display:flex;flex-direction:column;gap:8px;z-index:1}
+#sidesw .switch{width:auto;justify-content:space-between;padding:8px 14px;background:var(--plate);border:1px solid var(--line);border-radius:3px}
+#sidesw .switch.on{border-color:var(--hi);box-shadow:0 0 18px rgba(79,224,200,.22)}
 .csw b{display:block;font-family:var(--head);font-weight:400;font-size:16px;letter-spacing:.05em;color:var(--gold-hi);line-height:1.2}.csw small{color:var(--d)}
-#coachsw i{flex:none}
-#coachsw.on #coachstate{color:var(--hi)}
-#coach{display:flex;flex-direction:column;padding:0;overflow:hidden}
+#sidesw i{flex:none}
+#sidesw .on b span{color:var(--hi)}
+#coach,#foes{display:flex;flex-direction:column;padding:0;overflow:hidden}#coach[hidden],#foes[hidden]{display:none}
 .coachhead{display:flex;justify-content:space-between;align-items:flex-start;padding:14px 16px 10px;border-bottom:1px solid var(--line)}.coachhead h2{margin:0}
-#coachx{width:32px;height:32px;padding:0;background:none;border-color:transparent}
-#coachbody{flex:1;min-height:0;overflow:hidden auto;padding:12px 16px 16px}
-#coachbody h3{margin:16px 0 8px;font-size:16px}
+#coachx,#foesx{flex:none;width:32px;height:32px;padding:0;background:none;border-color:transparent}
+#coachbody,#foesbody{flex:1;min-height:0;overflow:hidden auto;padding:12px 16px 16px}
+#coachbody h3,#foesbody h3{margin:16px 0 8px;font-size:16px}
 .ccard{padding:9px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:3px;background:rgba(10,19,18,.72)}
 .ccard b{display:flex;gap:8px;align-items:flex-start;font-weight:600;line-height:1.3;color:var(--ivory)}.ccard p{margin:4px 0 0;font-size:13.5px;line-height:1.4;color:#c3cec7}.ccard em{font-style:normal;color:var(--gold-hi)}
 .cmark{flex:none;display:inline-block;width:17px;height:17px;margin-top:1px}.cmark svg{display:block;width:100%;height:100%}
@@ -473,14 +474,14 @@ button.wide{width:100%;padding:9px;border-color:var(--gold);color:var(--gold-hi)
   .up,.up.noside{grid-template-columns:minmax(300px,min-content) minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(206px,1fr)}
   /* the stats window is as wide as its widest number row: text wraps, numbers never do */
   #stats{grid-column:1;scrollbar-gutter:stable}#slots{grid-column:3;grid-row:1}#arcanes{grid-column:4;grid-row:1;align-self:start}
-  #coachsw{grid-column:5;grid-row:1}
+  #sidesw{grid-column:5;grid-row:1}
   /* an arcane card is as tall as alignArcanes says: the picture gives way first, then the text */
   #arcanes .slot:not(.mslot){box-sizing:border-box;max-height:var(--ah);min-height:min(132px,var(--ah,132px))}#arcanes .slot:not(.mslot)>*{flex:none}
   #arcanes.tight .slot:not(.mslot)>small:not(.stats){display:none}
   #arcanes .slot>.mimg{flex:0 1000 auto;min-height:34px}#arcanes .slot>.stats{flex:0 1 auto;min-height:0;line-height:15px;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
   .up.coaching,.up.coaching.noside{grid-template-columns:minmax(300px,min-content) minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(0,1fr) clamp(300px,24vw,400px)}
   .up.coaching #collection,.up.coaching.noside #collection{grid-column:2/6}
-  #coach{grid-column:6;grid-row:1/3;margin-bottom:8px;height:0;min-height:calc(100% - 8px)}
+  #coach,#foes{grid-column:6;grid-row:1/3;margin-bottom:8px;height:0;min-height:calc(100% - 8px)}
 }
 /* smaller windows: the coach takes the place of the stats column, whose main numbers it repeats */
 @media(min-width:1001px) and (max-width:1500px){
@@ -488,10 +489,25 @@ button.wide{width:100%;padding:9px;border-color:var(--gold);color:var(--gold-hi)
   .up.coaching #stats{display:none}.up.coaching #collection,.up.coaching.noside #collection{grid-column:1/6}
 }
 /* here the open coach needs the room: its own close button does what the switch would */
-@media(min-width:1001px) and (max-width:2100px){.csw small,.up.coaching #coachsw{display:none}.csw b{font-size:15px}#coachsw{gap:6px;padding-inline:10px}
+@media(min-width:1001px) and (max-width:2100px){.csw small,.up.coaching #sidesw{display:none}.csw b{font-size:15px}#sidesw .switch{gap:6px;padding-inline:10px}
   .up.noside{--aw:0px}} /* companions have no arcanes: their mods take that room */
 @media(min-width:1001px) and (max-width:1320px){#upgrade{--aw:150px}.up:not(.coaching){grid-template-columns:minmax(250px,min-content) minmax(0,1fr) minmax(0,var(--sw)) var(--aw) minmax(132px,1fr)}.up:not(.coaching) .csw b{font-size:13px}}
-@media(max-width:1000px){#coachsw,#coach{grid-column:auto;justify-self:stretch}#coachbody{max-height:70vh}}
+@media(max-width:1000px){#sidesw,#coach,#foes{grid-column:auto;justify-self:stretch}#coachbody,#foesbody{max-height:70vh}}
+
+/* ---- enemy matchup, in the coach's place ---- */
+#foeset{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line)}#foeset label{display:flex;gap:6px;align-items:center;margin:0;white-space:nowrap}#foeset .num{width:66px}
+#foesbody p{margin:0 0 6px;font-size:13.5px;line-height:1.4}#foesbody .foelead{margin-bottom:10px}
+.foe{margin-bottom:7px;border:1px solid var(--line);border-radius:3px;background:rgba(10,19,18,.72)}.foe.open{border-color:var(--gold)}
+.foehead{display:flex;gap:10px;align-items:center;width:100%;padding:7px 10px;background:none;border:0;text-align:left}.foehead:hover{background:rgba(79,224,200,.07)}
+.foehead .fac,.foehead>.st{flex:none;width:28px;height:28px;object-fit:contain}
+.foename{flex:1;min-width:0}.foename b,.foename small,.foenum b,.foenum small{display:block;line-height:1.25}.foename b{font-weight:600;color:var(--ivory)}.foename small,.foenum small{color:var(--d)}
+.foetypes{flex:none;display:flex;gap:4px}.foetypes .st{width:17px;height:17px}
+.foenum{flex:none;min-width:74px;text-align:right}.foenum b{font-weight:600;font-size:17px;color:var(--gold-hi);font-variant-numeric:tabular-nums}
+.foebar{height:3px;margin:0 10px;background:#040908}.foebar i{display:block;height:100%;background:var(--gold)}
+.foebest{display:block;padding:3px 10px 6px;color:var(--d)}.foebest.behind{color:#f3c56b}
+.foemore{padding:8px 10px 10px;border-top:1px solid var(--line)}.foemore h4{margin:10px 0 3px;font-weight:600;color:var(--gold-hi)}
+.foerow{display:flex;gap:10px;align-items:baseline;width:100%;padding:3px 0;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;text-align:left}.foerow span{flex:1;min-width:0}.foerow b{font-weight:600;color:var(--gold-hi)}.foerow small{color:var(--d)}
+button.foerow:disabled{opacity:1}.foerow.mine span{color:var(--hi)}.foemore .wide{margin-top:12px}
 
 /* ---- rivens ---- */
 .Riven{--r:#b58cf0}
