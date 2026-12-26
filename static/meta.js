@@ -36,9 +36,9 @@ function metaScorer(goal,model,b){
 // Damage per second on one target from hits and from the status effects they cause, both raised by Viral.
 // Uses the status numbers in status.js. Armor and enemy weaknesses are not part of it.
 function statusDps(b){
-  const res=results(b), c=res.calc, g=k=>readStat(res,k);if(!c||!c.hit)return {hits:0,dots:0,total:0};
-  const hits=g(dpsKey(res)), perShot=g('Average damage per shot')||g('Average damage per hit'), rate=perShot?hits/perShot:0; // shots a second, reloads included
-  const cc=g('Critical chance')/100, crit=1+cc*(c.cm-1), procs=c.sc*(g('Multishot')||1)*rate, pc=k=>(c.t[k]||0)/100;
+  const c=results(b).calc;if(!c||!c.hit)return {hits:0,dots:0,total:0};
+  const x=c.math, hits=x.sustained??x.burst, rate=x.shot?hits/x.shot:0; // shots a second, reloads included
+  const crit=1+c.cc*(c.cm-1), procs=c.sc*x.ms*rate, pc=k=>(c.t[k]||0)/100;
   const each={};for(const k in c.dmg)each[k]=procs*c.dmg[k]/c.hit;
   for(const k of ['slash'])for(const f of followUps(b,k,c.rate))each[k]=(each[k]||0)+(each[f.on]||0)*f.pct/100;
   let dots=0;

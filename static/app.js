@@ -54,7 +54,7 @@ function prep(){
   for(const x of D.Pets)if(bound.has(x.uniqueName))x.bound=true;
   for(const x of D.Exalted||[]){const [cat,type]=EXALTED[plain(x.name)]||[];if(cat)D[cat].push({...x,bound:true,type:type||x.type})}
 
-  petPrep();evoPrep();
+  petPrep();evoPrep();shotPrep();
 
   // drop duplicate "flawed"/internal copies of the same mod
   const rank=m=>/\/(Beginner|Intermediate)\//.test(m.uniqueName)?2:/\/Expert\//.test(m.uniqueName)?1:0, best={};
@@ -127,6 +127,8 @@ const auraCombo=()=>(build('frame')?.slots||[]).reduce((n,s)=>n+(s.kind==='Aura'
 const outburst=b=>b.cat==='Secondary'&&b.slots.map(s=>[find(s.id),s.rank]).find(([m])=>m?.name==='Secondary Outburst');
 const usesCombo=b=>(isMelee(b)&&b.cat!=='SentinelWeapons')||!!outburst(b); // companions have no combo counter of their own
 
+// some arcanes repeat a bonus: once inside the "On Kill" text and once by itself. It only counts once.
+const onceEach=list=>list.map(x=>x.includes('\n')?x.split('\n').filter(l=>!list.includes(l)).join('\n'):x);
 // Turn stat text into totals. Anything not understood is listed, never guessed.
 function totals(build){
   const t={}, log=[], skipped=[], sources=[], add=(k,v)=>t[k]=(t[k]||0)+v;
@@ -164,7 +166,7 @@ function totals(build){
     if(s.kind==='Stance'&&!posture){if(!build.bare)skipped.push(m.name+': adds capacity. The damage of its own combo moves is not counted');continue}
     const start={...t}, skipAt=skipped.length;
     // a Posture says how the companion behaves, then the bonus in its last sentence
-    for(const text of posture?[statsAt(m,s.rank).join(' ').split('. ').pop().replace(/ (Impact|Puncture|Slash) Damage$/,' $1')]:statsAt(m,s.rank)){
+    for(const text of posture?[statsAt(m,s.rank).join(' ').split('. ').pop().replace(/ (Impact|Puncture|Slash) Damage$/,' $1')]:onceEach(statsAt(m,s.rank))){
       const before={...t}; line(text,m.name); notePhys(before);
       for(const e of ['Heat','Cold','Electricity','Toxin'])if((t[e]||0)!==(before[e]||0))elements.push([e.toLowerCase(),(t[e]||0)-(before[e]||0)]);
     }
@@ -194,6 +196,11 @@ function totals(build){
 const COMBO={'cold+heat':'blast','electricity+heat':'radiation','heat+toxin':'gas','cold+electricity':'magnetic','cold+toxin':'viral','electricity+toxin':'corrosive'};
 function attacks(it){return it.attacks?.length?it.attacks:[{name:'Normal',damage:it.damage||{},crit_chance:(it.criticalChance||0)*100,crit_mult:it.criticalMultiplier||1,status_chance:(it.procChance||0)*100,speed:it.fireRate||1}]}
 
+// The attack list rounds what the game's own export has in full (Hek's 10.714% status is listed as 10.7). Where the two agree, use the full number.
+function exactly(a,it){
+  const near=(v,full,by)=>v&&full&&Math.abs(v-full)<by?+full.toPrecision(6):v;
+  return {...a,speed:near(a.speed,it.fireRate,.006),crit_chance:near(a.crit_chance,(it.criticalChance||0)*100,.06),crit_mult:near(a.crit_mult,it.criticalMultiplier,.051),status_chance:near(a.status_chance,(it.procChance||0)*100,.06)};
+}
 function results(build){
   const it=D[build.cat].find(x=>x.name===build.item); if(!it)return null;
   const {t,combo,log,skipped,elements,phys,sources}=totals(build), flat=applyShards(build,t,elements,skipped,log,sources), p=k=>(t[k]||0)/100, r=[];
@@ -210,7 +217,7 @@ function results(build){
     r.unshift(...AB_KEYS.map(k=>[k,Math.round(Math.min(k===AB_E?175:1e9,100+(t[k]||0)))+'%']));
     return {r,skipped,abilityLog:log,feeds:link.feeds};
   }
-  const a=attackOf(build,it), evo=evoBase(build), pellets=a.ms||it.multishot||1; // evolution perks that change base stats
+  const a=exactly(attackOf(build,it),it), evo=evoBase(build), pellets=a.ms||it.multishot||1; // evolution perks that change base stats
   const raw=petRaw(evoDamage(evo,Object.entries(a.damage||{}).filter(([k,v])=>v>0&&k!=='total')),link.physical);
   const val=adversary(build.item)&&VALENCE.includes(build.valence?.type)?build.valence:null;
   if(val)raw.push([val.type,raw.reduce((s,[,v])=>s+ +v,0)*val.pct/100]); // the bonus counts as base damage
@@ -240,10 +247,13 @@ function results(build){
   const rate=Math.max(.05,(a.speed||it.fireRate||1)*(1+p('Fire Rate'))*evo.speed);
   // damage-only perks: a chance at far more damage when a hit does not crit, and extra projectiles that hit harder
   const extra=evo.extra+(base?evo.extraFlat/(base*scale*link.again):0), shot=hit*(ms+Math.max(0,ms-pellets)*extra)*(1+cc*(cm-1)+Math.max(0,1-cc)*evo.attrition), melee=isMelee(build);
+  const math={shot,burst:shot*rate,ms,pellets,raw,order,base,own:{cc:crit.cc0,cm:crit.cm0,sc:crit.sc0,rate:(a.speed||it.fireRate||1)*evo.speed,ms:pellets+evo.ms},attack:a,form:!!a.form,extra,attrition:evo.attrition}; // never rounded
   r.push([melee?'Average DPS (hits only)':'Burst DPS',Math.round(shot*rate),1]);
   if(a.form){if(a.charge)r.push(['Rounds per full charge',a.charge],['Damage per full charge',Math.round(shot*a.charge)])} // mods and reloading do not touch the form's own rounds
-  else if(!melee&&it.magazineSize){const mag=Math.max(1,Math.round((it.magazineSize+evo.mag)*(1+p('Magazine Capacity')))), rl=(it.reloadTime||0)/Math.max(.1,1+p('Reload Speed'));
-    r.push(['Sustained DPS',Math.round(shot*mag/(mag/rate+rl)),1],['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
+  else if(!melee&&it.magazineSize){Object.assign(math.own,{mag:it.magazineSize+evo.mag,rl:it.reloadTime||0});
+    const mag=Math.max(1,Math.round((it.magazineSize+evo.mag)*(1+p('Magazine Capacity')))), rl=(it.reloadTime||0)/Math.max(.1,1+p('Reload Speed'));
+    Object.assign(math,{mag,rl,sustained:shot*mag/(mag/rate+rl)});
+    r.push(['Sustained DPS',Math.round(math.sustained),1],['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
   r.push(['Average damage per '+(melee?'hit':'shot'),Math.round(shot)],['Critical chance',(cc*100).toFixed(1)+'%'],['Critical multiplier',cm.toFixed(2)+'x'],['Status chance',(sc*100).toFixed(1)+'%'],[melee?'Attack speed':'Fire rate',rate.toFixed(2)]);
   if(!melee)r.push(['Multishot',ms.toFixed(2)]);
   else if(build.cat!=='SentinelWeapons'){
@@ -261,8 +271,9 @@ function results(build){
   for(const k of ['Status Damage','Status Duration'])if(t[k])r.push([k[0]+k.slice(1).toLowerCase(),signed(t[k])]);
   for(const [k,v] of Object.entries(dmg))r.push([k+' per hit',+v.toFixed(1)]);
   r.push(['Total per hit',+hit.toFixed(1)]);
+  if(!melee)r.push(['Total x multishot',+(hit*ms).toFixed(1)]); // what the game's Arsenal calls Total
   for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient','Techrot','Scaldra'])if(t['Damage to '+f])r.push(['Burst DPS vs '+f,Math.round(shot*rate*(link.again+p('Damage to '+f))/link.again)]);
-  return {r,skipped,feeds:link.feeds,calc:{t,sources,base,scale,dmg,hit,cc,sc,cm,rate,again:link.again}};
+  return {r,skipped,feeds:link.feeds,calc:{t,sources,base,scale,dmg,hit,cc,sc,cm,rate,again:link.again,math}};
 }
 
 
@@ -346,6 +357,7 @@ function statTable(b){
   const t=el('table'), now=b&&results(b); if(!now)return t;
   const base=$('upgrade').hidden?null:new Map(results(bare(b)).r);
   const old=pins[role]&&pins[role].item===b.item?results(pins[role]):null;
+  if(gamePanel(b))return weaponTable(b,now,base,!$('upgrade').hidden&&old);
   for(const [k,v,big] of now.r){if(!base&&/^(Combo|Initial combo|Heavy attack)/.test(k))continue; // the Arsenal panel has no combo box, so it keeps to the short list
     if(k===AB_KEYS[0]){const h=el('tr'),th=el('th','Ability');th.colSpan=2;h.append(th);t.append(h)}
     const tr=el('tr'),td=el('td',v.toLocaleString(),big?'big':'');
@@ -655,11 +667,11 @@ let pull=null;
 const pullData=()=>{pull=post('/api/update',{});pull.catch(()=>{});return pull};
 async function loadData(){
   const grab=async u=>(await fetch(u)).json();
-  let [data,helm,stats,evos]=await Promise.all(['/api/data','/abilities.json','/stats.json','/incarnon.json'].map(grab));
+  let [data,helm,stats,evos,shots]=await Promise.all(['/api/data','/abilities.json','/stats.json','/incarnon.json','/shots.json'].map(grab));
   while(!data.Warframes.length){say('Downloading game data, first run only...');
     try{await (pull||pullData())}catch(e){say('Could not download game data: '+e.message+'. Trying again shortly.');await new Promise(r=>setTimeout(r,10000));pull=null}
     data=await grab('/api/data')}
-  D=data;HELM=helm;STATS=stats;EVOS=evos.weapons; // swapped in together, so nothing is drawn from half-loaded data
+  D=data;HELM=helm;STATS=stats;EVOS=evos.weapons;SHOTS=shots; // swapped in together, so nothing is drawn from half-loaded data
   prep();$('ver').textContent='Data '+(D.version||'missing')}
 async function refresh(){await loadData();if(typeof findReset==='function')findReset();if(typeof badge==='function')badge()}
 async function loadSaved(){saved=await(await fetch('/api/builds')).json();await loadRivens();$('builds').replaceChildren(new Option('Load saved…',''),...savedOptions())}

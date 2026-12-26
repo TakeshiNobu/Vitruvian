@@ -182,7 +182,7 @@ function bestShards(b,score,most=5){
 // ---------- weapons ----------
 const shardHits=(key,cat)=>({'melee weapon':cat==='Melee','primary weapon':cat==='Primary','secondary weapon':cat==='Secondary'})[SHARD_ON[key]]??['Primary','Secondary','Melee'].includes(cat);
 const dpsKey=res=>res.r.some(x=>x[0]==='Sustained DPS')?'Sustained DPS':res.r[0][0];
-function weaponScore(b){const r=results(b);return Math.log(Math.max(1,readStat(r,dpsKey(r))))+.1*Math.log(1+readStat(r,'Status chance')/100*(readStat(r,'Multishot')||1))}
+function weaponScore(b){const r=results(b);return Math.log(Math.max(1,r.calc.math.sustained??r.calc.math.burst))+.1*Math.log(1+readStat(r,'Status chance')/100*(readStat(r,'Multishot')||1))}
 function coachWeapon(b){
   const res=results(b), none=results(bare(b)), t=b.cat==='SentinelWeapons'?res.calc.t:totals(b).t, melee=isMelee(b), it=D[b.cat].find(x=>x.name===b.item), hit=melee?'hit':'shot';
   const m={kind:'weapon',targets:[],syn:[],rules:[],links:[]}, g=k=>readStat(res,k), g0=k=>readStat(none,k);

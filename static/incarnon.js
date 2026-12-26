@@ -89,7 +89,7 @@ function evoCrit(e,a,pellets,p){
   if(e.bodyshot&&!cond)cc=0; // body shots cannot crit; "Conditional bonuses" counts weak point hits instead
   if(e.scFromCc)sc0+=Math.min(e.scFromCc.cap,e.scFromCc.v*cc);
   const cm=((a.crit_mult||1)+e.cm+(e.lowcrit&&cc*100<e.lowcrit.lim?e.lowcrit.v:0))*(1+p('Critical Damage'))+e.flat.cm;
-  return {cc,cm,sc:Math.max(0,sc0*ps+each(e.flat))/100};
+  return {cc,cm,sc:Math.max(0,sc0*ps+each(e.flat))/100,cc0:cc0/100,cm0:(a.crit_mult||1)+e.cm,sc0:sc0/100};
 }
 
 // ---------- picking ----------
@@ -235,7 +235,7 @@ function evoStats(){
     if(b.cat==='Melee'){if(it.range)m.set('Range',(it.range+sum(x,'range',all[i].form)).toFixed(1)+'m');if(it.windUp)m.set('Wind-up',(it.windUp/(1+sum(x,'windUp',all[i].form)/100)).toFixed(2)+'s')}
     return m};
   const pairs=(list,mods)=>list.map(i=>mods?[new Map(at(from,i,1).r),new Map(at(to,i,1).r)]:[stats(from,i),stats(to,i)]);
-  const damage=(t,cols)=>{for(const k of new Set(cols.flat().flatMap(m=>[...m.keys()])))if(/ per hit$/.test(k)&&TYPE[k.slice(0,-8)])row(t,k,cols);row(t,'Total per hit',cols,'Total')};
+  const damage=(t,cols)=>{for(const k of new Set(cols.flat().flatMap(m=>[...m.keys()])))if(/ per hit$/.test(k)&&TYPE[k.slice(0,-8)])row(t,k,cols);row(t,cols.flat().some(m=>m.has('Total x multishot'))?'Total x multishot':'Total per hit',cols,'Total')};
   const modded=(t,cols)=>{for(const k of ['Burst DPS','Average DPS (hits only)','Sustained DPS','Damage per full charge','Heavy attack, no crit'])row(t,k,cols,k.replace(' (hits only)','').replace('per full charge','per charge'))};
   P.append(el('p',evo.try?'If you '+(evoPick(b,evo.tier)?.[0]===evo.try?'keep ':'pick ')+evo.try+':':evoPicks(b).length?'What your picks change:':'Nothing picked yet.','evohead'));
   let t=table(['Without mods',all.length-forms.length>1&&b.cat!=='Melee'?all[own].name:'Base','Incarnon'].slice(0,main.length+1)), cols=pairs(main);
