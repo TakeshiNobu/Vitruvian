@@ -247,12 +247,15 @@ function results(build){
   const rate=Math.max(.05,(a.speed||it.fireRate||1)*(1+p('Fire Rate'))*evo.speed);
   // damage-only perks: a chance at far more damage when a hit does not crit, and extra projectiles that hit harder
   const extra=evo.extra+(base?evo.extraFlat/(base*scale*link.again):0), shot=hit*(ms+Math.max(0,ms-pellets)*extra)*(1+cc*(cm-1)+Math.max(0,1-cc)*evo.attrition), melee=isMelee(build);
-  const math={shot,burst:shot*rate,ms,pellets,raw,order,base,own:{cc:crit.cc0,cm:crit.cm0,sc:crit.sc0,rate:(a.speed||it.fireRate||1)*evo.speed,ms:pellets+evo.ms},attack:a,form:!!a.form,extra,attrition:evo.attrition}; // never rounded
-  r.push([melee?'Average DPS (hits only)':'Burst DPS',Math.round(shot*rate),1]);
+  // a charged attack waits for its charge before every shot, and fire rate shortens that too
+  const charge=(a.charge_time||0)/Math.max(.05,(1+p('Fire Rate'))*evo.speed), pace=charge?1/(charge+1/rate):rate;
+  const math={shot,burst:shot*pace,pace,charge,ms,pellets,raw,order,base,own:{cc:crit.cc0,cm:crit.cm0,sc:crit.sc0,rate:(a.speed||it.fireRate||1)*evo.speed,ms:pellets+evo.ms},attack:a,form:!!a.form,extra,attrition:evo.attrition}; // never rounded
+  r.push([melee?'Average DPS (hits only)':'Burst DPS',Math.round(math.burst),1]);
   if(a.form){if(a.charge)r.push(['Rounds per full charge',a.charge],['Damage per full charge',Math.round(shot*a.charge)])} // mods and reloading do not touch the form's own rounds
   else if(!melee&&it.magazineSize){Object.assign(math.own,{mag:it.magazineSize+evo.mag,rl:it.reloadTime||0});
     const mag=Math.max(1,Math.round((it.magazineSize+evo.mag)*(1+p('Magazine Capacity')))), rl=(it.reloadTime||0)/Math.max(.1,1+p('Reload Speed'));
-    Object.assign(math,{mag,rl,sustained:shot*mag/(mag/rate+rl)});
+    const shots=Math.max(1,Math.floor(mag/(a.ammo||1)+1e-9)); // beams use half an ammo a shot, some alternate fires use several
+    Object.assign(math,{mag,rl,shots,sustained:shot*shots/(shots/pace+rl)});
     r.push(['Sustained DPS',Math.round(math.sustained),1],['Magazine',mag],['Reload',rl.toFixed(2)+'s']);}
   r.push(['Average damage per '+(melee?'hit':'shot'),Math.round(shot)],['Critical chance',(cc*100).toFixed(1)+'%'],['Critical multiplier',cm.toFixed(2)+'x'],['Status chance',(sc*100).toFixed(1)+'%'],[melee?'Attack speed':'Fire rate',rate.toFixed(2)]);
   if(!melee)r.push(['Multishot',ms.toFixed(2)]);
@@ -272,7 +275,7 @@ function results(build){
   for(const [k,v] of Object.entries(dmg))r.push([k+' per hit',+v.toFixed(1)]);
   r.push(['Total per hit',+hit.toFixed(1)]);
   if(!melee)r.push(['Total x multishot',+(hit*ms).toFixed(1)]); // what the game's Arsenal calls Total
-  for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient','Techrot','Scaldra'])if(t['Damage to '+f])r.push(['Burst DPS vs '+f,Math.round(shot*rate*(link.again+p('Damage to '+f))/link.again)]);
+  for(const f of ['Grineer','Corpus','Infested','Orokin','Murmur','Sentient','Techrot','Scaldra'])if(t['Damage to '+f])r.push(['Burst DPS vs '+f,Math.round(math.burst*(link.again+p('Damage to '+f))/link.again)]);
   return {r,skipped,feeds:link.feeds,calc:{t,sources,base,scale,dmg,hit,cc,sc,cm,rate,again:link.again,math}};
 }
 
