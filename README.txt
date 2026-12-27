@@ -26,6 +26,7 @@ COPY A BUILD FROM THE GAME
   - Upgrade, on any gear: its mods, ranks and polarities, as a new config.
   - The main Arsenal: your Warframe, primary, secondary, melee and focus school.
   - The Helminth's Archon Shards: the five shards on a Warframe.
+  - A weapon's Incarnon evolution tree: its picks. A crop of the ring is enough.
   You check what it read before anything changes. The text reader that comes with
   Windows does the reading, on your computer. The picture is not sent anywhere
   or kept.
