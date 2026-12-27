@@ -559,12 +559,11 @@ function openUpgrade(r){
 function renderConfigs(){
   const e=L.items[role]; e.names=e.names||[];
   const redo=()=>openUpgrade(role);
-  const rename=()=>{const v=prompt('Name for this config',configName(e,e.active));if(v===null)return;e.names[e.active]=v.trim().slice(0,30);render()};
   const add=btn('+',()=>{e.configs.push(structuredClone(B));e.names[e.configs.length-1]='';e.active=e.configs.length-1;redo();say('Copied into a new config')});
   add.title='New config, copied from this one';add.disabled=e.configs.length>=20;
   const del=btn('Delete',()=>{if(!confirm('Delete "'+configName(e,e.active)+'"?'))return;e.configs.splice(e.active,1);e.names.splice(e.active,1);e.active=Math.max(0,e.active-1);redo()});
   del.disabled=e.configs.length<2;
-  $('configs').replaceChildren(...e.configs.map((c,i)=>{const b=btn(configName(e,i),()=>{e.active=i;redo()},e.active===i?'on':'');b.ondblclick=rename;return b}),add,btn('Rename',rename),del);
+  $('configs').replaceChildren(...e.configs.map((c,i)=>{const b=btn(configName(e,i),()=>{e.active=i;redo()},e.active===i?'on':'');b.ondblclick=()=>renameConfigs(i);return b}),add,del,configTools());
 }
 // --- drag and drop ---
 let drag=null;
