@@ -460,8 +460,8 @@ function shotPlaces(r){ // where it can go: the open loadout, your saved ones wi
     if(b?.item===r.item&&b.cat===r.cat)out.push({key:'open',role:k,entry:L.items[k],text:'The open loadout, "'+L.name+'"'+label(k)});
     else if(!b&&!shotBound(r)&&(k!=='cweapon'||swapFits(k,r.cat,lend(r.cat,r.item,item))))out.push({key:'open',role:k,...(setEntry(k,r.cat,r.item)?{entry:setEntry(k,r.cat,r.item)}:{}),text:'The open loadout, "'+L.name+'", which has no '+ROLES[k][0].toLowerCase()+' yet'})}
   if(isShared(r.cat)){ // its configs are the same in every loadout, so there is one place for them
-    for(const k of roles){const e=SETS.has(setKey(k,r.item))&&!out.some(p=>p.role===k&&p.entry)&&setEntry(k,r.cat,r.item);
-      if(e&&!out.some(p=>p.set===setKey(k,r.item)))out.push({key:'set',role:k,set:setKey(k,r.item),entry:e,text:'Your '+r.item+label(k)+', in every loadout that has it'})}
+    for(const k of roles){const n=setKey(k,r.item), e=SETS.has(n)&&!out.some(p=>p.entry&&setKey(p.role,r.item)===n)&&setEntry(k,r.cat,r.item);
+      if(e)out.push({key:'set',role:k,entry:e,text:'Your '+r.item+label(k)+', in every loadout that has it'})}
   }else for(const b of saved)for(const k of roles){const e=b.items?.[k], c=e?.configs?.[e.active];if(b.shared||c?.item!==r.item||c.cat!==r.cat||(out.some(p=>p.key==='open'&&p.role===k&&p.entry)&&b.name===L.name))continue;out.push({key:'saved',role:k,name:b.name,entry:e,text:'Your saved loadout "'+b.name+'"'+label(k)})}
   const had=out.filter(p=>p.entry), room=[...had,...out.filter(p=>!p.entry)].filter(p=>!p.entry||p.entry.configs.length<20);
   return [...room,{key:'new',text:'A new loadout'}];

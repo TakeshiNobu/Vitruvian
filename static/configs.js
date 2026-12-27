@@ -89,20 +89,20 @@ async function copyTo(from,p,i){
   const swap=async(a,b)=>{ // put b where a is, only while a is still there unchanged
     if(!p.save){
       const at=Object.values(L.items).includes(p.entry)?p.entry.configs.findIndex(c=>c===a):-1;
-      if(at<0||flat(a)!==was.get(a))return false;
-      was.set(b,flat(b));p.entry.configs[at]=b;
+      if(at<0||plainCfg(a)!==was.get(a))return false;
+      was.set(b,plainCfg(b));p.entry.configs[at]=b;
       if(!$('upgrade').hidden&&L.items[role]===p.entry&&p.entry.active===at)openUpgrade(role);else if(!$('arsenal').hidden)renderArsenal();else if(!$('upgrade').hidden)render();
       return true;
     }
     if(p.save.set){
-      const e=structuredClone(SETS.get(p.save.set));if(!e?.configs[i]||flat(e.configs[i])!==flat(a))return false;
+      const e=structuredClone(SETS.get(p.save.set));if(!e?.configs[i]||plainCfg(e.configs[i])!==plainCfg(a))return false;
       e.configs[i]=b;await saveSet(setRole(p.save.set,role),e);await loadSaved();return true;
     }
     const file=structuredClone(saved.find(b=>b.name===p.save.name)), to=file?.items?.[p.save.role];
     if(p.save.name===L.name||!to||JSON.stringify(to.configs[i])!==JSON.stringify(a))return false;
     to.configs[i]=b;await post('/api/save',file);await loadSaved();return true;
   };
-  const was=new Map([[old,flat(old)]]);
+  const was=new Map([[old,plainCfg(old)]]);
   try{
     closeAct();
     if(!await swap(old,out)){say('That config changed in the meantime. Nothing was copied.');return}

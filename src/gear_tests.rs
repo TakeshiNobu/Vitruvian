@@ -314,3 +314,16 @@ fn made_up_folders_lose_nothing() {
         assert!(after == t.all_files(), "round {round}");
     }
 }
+
+#[test]
+fn without_a_backup_nothing_is_touched() {
+    let t = T::new("nobackup");
+    t.old("Nova", gun(0, vec![cfg("ab")]));
+    std::fs::write(t.root.join("builds/history"), "in the way").unwrap(); // no folder can be made here
+    let before = t.all_files();
+    assert_eq!(sel(&t.gun("Nova")), "ab"); // still there to look at
+    assert!(t.s.sets()["problem"].is_string());
+    let r = t.s.handle("POST", "/api/save", "", true, json!({"name": "New", "items": gun(0, vec![cfg("cd")])}).to_string().as_bytes());
+    assert_eq!(r.code, 400);
+    assert!(before == t.all_files());
+}

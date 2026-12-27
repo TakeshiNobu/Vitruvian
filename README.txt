@@ -20,6 +20,10 @@ BRING YOUR OLD BUILDS OVER
   Copy the "builds" folder from your old ArsenalPlanner folder into this folder.
   Your rivens are in "builds\rivens", so they come along with it. Deleted and
   changed ones are kept in "builds\history".
+  Weapon configs are in "builds\weapons", one file per weapon, and every loadout
+  uses the same ones. The first time, the app copies your whole builds folder to
+  "builds\history\before shared weapons (date)" and then puts them together. To go
+  back to how it was, close the app and replace what is in "builds" with that copy.
 
 COPY A BUILD FROM THE GAME
   Take a screenshot of one of these screens and press Ctrl+V in Vitruvian:

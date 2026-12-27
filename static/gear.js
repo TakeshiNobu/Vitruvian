@@ -5,8 +5,8 @@ let SETCATS=new Set(), SETS=new Map(), shelf={}; // shelf: weapons edited and th
 const setKey=(r,item)=>r==='mechgun'?item+' on Necramech':item; // a Necramech's gun has configs of its own
 const isShared=cat=>SETCATS.has(cat);
 const usableEntry=e=>Array.isArray(e?.configs)&&e.configs.length>0&&e.configs.every(okBuild);
-const flat=c=>JSON.stringify({...c,uid:undefined});
-const core=e=>JSON.stringify([e.configs.map(flat),e.configs.map((_,i)=>e.names?.[i]||''),e.forma||0,e.reactor!==false]);
+const plainCfg=c=>JSON.stringify({...c,uid:undefined});
+const core=e=>JSON.stringify([e.configs.map(plainCfg),e.configs.map((_,i)=>e.names?.[i]||''),e.forma||0,e.reactor!==false]);
 const readEntry=e=>{const c=structuredClone(e);c.configs=c.configs.map(normalize).map(settleCodes);c.names=c.configs.map((_,i)=>String(c.names?.[i]||'').slice(0,30));return c};
 
 async function loadSets(){
