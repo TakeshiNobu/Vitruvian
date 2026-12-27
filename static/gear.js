@@ -52,7 +52,8 @@ async function saveOpen(){
   const was=SETS;await loadSaved();if(!L.shared)catchUp(was,true);
   return j;
 }
-const saveSet=(r,entry)=>post('/api/gear',{role:r,entry});
+// One weapon that is not in the open loadout. `mine`: the entry came from setEntry, so it already has what was on the shelf
+async function saveSet(r,entry,mine){await post('/api/gear',{role:r,entry});if(mine)delete shelf[setKey(r,entry.configs[0].item)]}
 const setRole=(k,r)=>/ on Necramech$/.test(k)?'mechgun':r==='mechgun'?'archgun':r;
 // a file that leaves or enters the app says nothing about the sets on this computer
 function unlinked(l){

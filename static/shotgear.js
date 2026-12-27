@@ -1,9 +1,10 @@
-// Two more pictures the paste understands: the game's Arsenal (what is equipped) and the Helminth's Archon shard screen. shot.js has the reading itself.
+// More pictures the paste understands: the game's Arsenal (what is equipped) and the Helminth's Archon shard screen. shot.js has the reading itself, shottree.js the Incarnon tree.
 // readPicture() tells them apart, so the player never has to say which one it is.
 async function readPicture(cv){
   const lines=await readWords(cv), has=w=>lines.some(l=>l.words.some(x=>alike(letters(x.text),w)>=.8));
   if(!has('capacity')){
     const a=findArsenal(lines);if(a)return {kind:'arsenal',...await readArsenal(cv,a)};
+    const t=findTree(cv), tree=t&&await readTree(cv,t);if(tree)return {kind:'tree',...tree};
     const h=findHexes(cv);if(h)return {kind:'shards',...await readShards(cv,h,lines)};
   }
   return {kind:'build',...await readShot(cv,lines)};
