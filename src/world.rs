@@ -185,6 +185,10 @@ mod tests {
         assert_eq!(out["syndicateMissions"][0]["syndicate"], "New Tau");
         assert_eq!(out["syndicateMissions"][0]["jobs"][0]["type"], "Brand New Bounty");
         assert_eq!(out["cetusCycle"]["state"], "day");
+        assert_eq!(item("/Lotus/StoreItems/Types/Game/Projections/T4VoidProjectionTitaniaPrimeDBronze"), "Axi A10 Relic");
+        for (deck, rewards) in names()["decks"].as_object().unwrap() { // no internal codes in the bounty rewards
+            for r in list(rewards) { assert!(!["Projection", "Table A"].iter().any(|c| text(r).contains(c)), "{deck}: {r}"); }
+        }
         assert_eq!(node("TauNode151").0, "Olivine (Perita)");
         assert_eq!(node("TauNode999").0, "New place (Tau)");
         assert_eq!(item("/Lotus/StoreItems/Types/Gameplay/TauPerita/Resources/TauPeritaResourceUncommon"), "Distilled Lashali");
