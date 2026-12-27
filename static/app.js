@@ -559,8 +559,8 @@ function openUpgrade(r){
 function renderConfigs(){
   const e=L.items[role]; e.names=e.names||[];
   const redo=()=>openUpgrade(role);
-  const add=btn('+',()=>{e.configs.push(structuredClone(B));e.names[e.configs.length-1]='';e.active=e.configs.length-1;redo();say('Copied into a new config')});
-  add.title='New config, copied from this one';add.disabled=e.configs.length>=20;
+  const add=btn('+',()=>{e.configs.push(blankConfig(B));e.names[e.configs.length-1]='';e.active=e.configs.length-1;redo();say('New empty config')});
+  add.title='New empty config';add.setAttribute('aria-label','New empty config');add.disabled=e.configs.length>=20;
   const del=btn('Delete',()=>{if(!confirm('Delete "'+configName(e,e.active)+'"?'))return;e.configs.splice(e.active,1);e.names.splice(e.active,1);e.active=Math.max(0,e.active-1);redo()});
   del.disabled=e.configs.length<2;
   $('configs').replaceChildren(...e.configs.map((c,i)=>{const b=btn(configName(e,i),()=>{e.active=i;redo()},e.active===i?'on':'');b.ondblclick=()=>renameConfigs(i);return b}),add,del,configTools());

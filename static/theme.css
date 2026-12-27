@@ -613,4 +613,4 @@ table.gtable.shots td,table.gtable.shots th{white-space:nowrap;padding-inline:4p
 .cfgrow{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:42px;margin-bottom:6px;padding:6px 14px;text-align:left}
 .cfgrow span{min-width:0;overflow-wrap:anywhere}.cfgrow small{flex:none}.cfgrow.now{opacity:1;border-color:var(--gold);color:var(--gold-hi)}
 #act:has(.cfgcopy,.cfgnames) #actbtns{position:sticky;bottom:0;z-index:1;background:#08100e;border-top:1px solid var(--line)}
-@media(min-width:1001px) and (max-width:1320px){#upgrade>.bar{gap:6px;padding-inline:14px}#upgrade>.bar h1{font-size:23px;gap:9px}#upgrade>.bar button{padding-inline:6px}#upgrade>.bar .cfgtool{width:30px}.cfgtools{margin-left:2px;gap:0}}
+@media(min-width:1001px) and (max-width:1450px){#upgrade>.bar{gap:6px;padding-inline:14px}#upgrade>.bar h1{font-size:23px;gap:9px}#upgrade>.bar button{padding-inline:6px}#upgrade>.bar .cfgtool{width:30px}.cfgtools{margin-left:2px;gap:0}}
