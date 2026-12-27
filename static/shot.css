@@ -16,3 +16,7 @@
 .shotgrid.flat .shotmsg{grid-area:1/1/2/3}.shotgrid.flat .shottip{grid-area:1/3}.shotgrid.flat .shotnums{grid-area:1/4/2/6}
 #shotb{grid-column:1/-1}
 @media(max-width:900px){.shotgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.shotgrid>*{grid-area:auto!important}.shothead{grid-template-columns:1fr 1fr}}
+.shothead.two{grid-template-columns:2fr 1fr}.shotcheck>.shotmsg{margin:0 0 12px;padding:0}
+.geargrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}.geargrid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.geargrid canvas{aspect-ratio:auto;height:auto}.geargrid.five canvas{max-height:260px}.geargrid .shotcell>small{color:var(--d)}.geargrid+.shotnums{max-width:420px}
+@media(max-width:900px){.geargrid,.geargrid.five{grid-template-columns:repeat(2,minmax(0,1fr))}}
