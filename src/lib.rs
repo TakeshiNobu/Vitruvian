@@ -1,5 +1,6 @@
 //! Vitruvian core, a local Warframe companion. Never reads, launches or modifies the game.
 pub mod codex;
+mod gear;
 mod news;
 mod ocr;
 mod update;
@@ -51,11 +52,13 @@ pub struct Store {
     live: Mutex<Option<(f64, bool, Value)>>,
     stock: Mutex<Option<codex::Stock>>, // Baro's items with their pictures, so the index is read once per visit
     noted: Mutex<(f64, Option<String>)>, // last patch notes request, and what went wrong
+    gear: Mutex<()>, // weapon configs and the loadouts that use them are read and written as one
+    comes: Mutex<HashMap<String, HashMap<String, gear::Kinds>>>, // the polarities weapons come with, only while old loadouts are taken in
     pub(crate) names: Mutex<Option<(Vec<Option<SystemTime>>, Arc<HashMap<String, String>>)>>,
 }
 
 impl Store {
-    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), names: Mutex::new(None), live: Mutex::new(None), stock: Mutex::new(None), noted: Mutex::new((0.0, None)) } }
+    pub fn new(root: PathBuf) -> Self { Store { root, updating: Mutex::new(()), writing: Mutex::new(()), gear: Mutex::new(()), comes: Mutex::new(HashMap::new()), names: Mutex::new(None), live: Mutex::new(None), stock: Mutex::new(None), noted: Mutex::new((0.0, None)) } }
     fn data(&self, n: &str) -> PathBuf { self.root.join("data").join(format!("{n}.json")) }
     pub fn has(&self, n: &str) -> bool { self.data(n).is_file() }
     pub fn modified(&self, n: &str) -> Option<SystemTime> { std::fs::metadata(self.data(n)).and_then(|m| m.modified()).ok() }
@@ -241,7 +244,6 @@ impl Store {
         Ok(json!({"updated": updated, "version": v, "problems": problems}))
     }
 
-    fn builds(&self) -> Value { Self::folder(&self.root.join("builds")) }
     /// Rivens live in their own folder inside `builds`, so copying or backing up `builds` takes them along.
     fn rivens(&self) -> Value { Self::folder(&self.root.join("builds").join("rivens")) }
 
@@ -267,25 +269,23 @@ impl Store {
                 let name = slug(codex::text(&body, "name"))?;
                 let file = builds.join(format!("{name}.json"));
                 if file.exists() { // keep the previous copy so a save can be undone
-                    let old = builds.join("history");
-                    std::fs::create_dir_all(&old)?;
-                    std::fs::copy(&file, old.join(format!("{name} {}.json", now("%Y%m%d-%H%M%S"))))?;
+                    self.keep_old(&file, &format!("{name} {}", now("%Y%m%d-%H%M%S")))?;
                 }
                 body.as_object_mut().ok_or("bad build")?.insert("name".into(), name.clone().into());
-                self.write(&file, serde_json::to_string_pretty(&body)?.as_bytes())?;
+                self.save_loadout(&file, &mut body)?;
                 Ok(json!({"ok": true, "name": name}))
             }
             "/api/add" => { // a build from someone else: always a new file, whatever it is called
                 let name = Self::free_name(&builds, codex::text(&body, "name"));
                 body.as_object_mut().ok_or("bad build")?.insert("name".into(), name.clone().into());
-                self.write(&builds.join(format!("{name}.json")), serde_json::to_string_pretty(&body)?.as_bytes())?;
+                self.save_loadout(&builds.join(format!("{name}.json")), &mut body)?;
                 Ok(json!({"ok": true, "name": name}))
             }
+            "/api/gear" => { self.save_set(codex::text(&body, "role"), &body["entry"])?; Ok(json!({"ok": true})) }
             "/api/delete" => {
                 let name = slug(codex::text(&body, "name"))?;
-                let (file, trash) = (builds.join(format!("{name}.json")), builds.join("history"));
-                std::fs::create_dir_all(&trash)?;
-                if file.exists() { std::fs::rename(&file, trash.join(format!("{name} deleted {}.json", epoch() as u64)))?; }
+                let file = builds.join(format!("{name}.json"));
+                if file.exists() { self.keep_old(&file, &format!("{name} deleted {}", epoch() as u64))?; std::fs::remove_file(&file)?; }
                 Ok(json!({"ok": true}))
             }
             "/api/riven" | "/api/rivendelete" => {
@@ -356,6 +356,7 @@ impl Store {
             "/api/codex" => match get("cat") { Some(c) => codex::listing(self, c), None => Ok(codex::index(self)) },
             "/api/entry" => codex::entry(self, get("file").unwrap_or(""), get("name").unwrap_or("")),
             "/api/builds" => Ok(self.builds()),
+            "/api/gear" => Ok(self.sets()),
             "/api/rivens" => Ok(self.rivens()),
             "/api/live" => Ok(self.live(get("de") != Some("0"))),
             "/api/notes" => self.notes(get("de") != Some("0"), get("force") == Some("1"), get("id")),
