@@ -9,7 +9,7 @@ const SHOT={row:.555, // height from one row of slots to the next
   arcane:[3.993,.061,.959], // the arcane column, and the heights of its two names
   dots:[.19,.0494], stones:[.083,.0686]}; // rank marks: distance under the name, and from one to the next
 const SHOTMAX=40e6; // pixels
-const NOSLOTS='No build found in that picture. Open Upgrade on your Warframe, weapon or companion in the game and take the screenshot there, with the whole screen in it.';
+const NOSLOTS='Nothing to copy was found in that picture. It works with three screens of the game: Upgrade, the main Arsenal, and the Helminth\'s Archon Shards. The whole screen has to be in the picture.';
 
 // ---------- matching what was read against names the app knows ----------
 const letters=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
@@ -146,8 +146,8 @@ function namesSheet(cv,cells,k){
   const g=out.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,out.width,out.height);g.imageSmoothingQuality='high';
   for(const c of cells){const w=Math.round(c.w*k), h=Math.round(c.h*k);g.drawImage(cv,c.x,c.y,c.w,c.h,c.sx,c.sy,w,h);
     const im=g.getImageData(c.sx,c.sy,w,h), d=im.data, v=new Uint8ClampedArray(w*h);
-    for(let i=0;i<v.length;i++)v[i]=Math.max(d[i*4],d[i*4+1]);
-    const s=v.slice().sort(), dark=s[s.length>>1]<128, at=q=>s[Math.floor(q*(s.length-1))], lo=dark?at(.7):at(.005), hi=dark?at(.995):at(.5), span=Math.max(24,hi-lo);
+    for(let i=0;i<v.length;i++)v[i]=c.low?Math.min(d[i*4],d[i*4+1],d[i*4+2]):Math.max(d[i*4],d[i*4+1]); // `low`: gold or dark letters on a pale background
+    const s=v.slice().sort(), dark=!c.low&&s[s.length>>1]<128, at=q=>s[Math.floor(q*(s.length-1))], lo=dark?at(.7):at(.005), hi=dark?at(.995):at(.5), span=Math.max(24,hi-lo);
     for(let i=0;i<v.length;i++){const t=Math.max(0,Math.min(1,(v[i]-lo)/span)), q=dark?255*(1-t):255*t;d[i*4]=d[i*4+1]=d[i*4+2]=q;d[i*4+3]=255}
     g.putImageData(im,c.sx,c.sy)}
   return out;
@@ -155,7 +155,7 @@ function namesSheet(cv,cells,k){
 async function readCells(cv,cells,k){
   const lines=await readWords(namesSheet(cv,cells,k));
   for(const c of cells){c.lines=[];
-    for(const l of lines){const inside=l.words.filter(w=>{const [x,y]=mid(w);return x>=c.sx&&x<c.sx+c.w*k&&y>=c.sy&&y<c.sy+c.h*k&&(!c.kind||/[a-z]/i.test(w.text))});
+    for(const l of lines){const inside=l.words.filter(w=>{const [x,y]=mid(w);return x>=c.sx&&x<c.sx+c.w*k&&y>=c.sy&&y<c.sy+c.h*k&&(!c.kind||c.numbers||/[a-z]/i.test(w.text))});
       if(!inside.length)continue;const words=inside.map(w=>({text:w.text,x:c.x+(w.x-c.sx)/k,y:c.y+(w.y-c.sy)/k,w:w.w/k,h:w.h/k}));
       c.lines.push({text:words.map(w=>w.text).join(' '),words,...around(words)})}}
 }
@@ -300,8 +300,8 @@ function shotKinds(cat,name,lay){
   const kinds=slotKinds(cat,name), stuck=lend(cat,name,lockedStance);
   return [...lay.map(([k])=>k==='Stance'&&stuck?null:kinds.includes(k)?k:null),...kinds.filter(k=>k==='Arcane')];
 }
-async function readShot(cv){
-  const lines=await readWords(cv), marks=landmarks(lines), gear=[...SHOTGEAR,'Sentinels'].flatMap(c=>D[c].map(x=>({name:x.name,cat:c})));
+async function readShot(cv,lines){
+  lines??=await readWords(cv);const marks=landmarks(lines), gear=[...SHOTGEAR,'Sentinels'].flatMap(c=>D[c].map(x=>({name:x.name,cat:c})));
   const titled=l=>2*(l.words.some(w=>w.text.split('/').some(x=>alike(letters(x),'upgrades')>=.7)))+/\[\d*/.test(l.text); // UPGRADES / NAME [30]
   const top=lines.filter(l=>titled(l)>1||(marks.cap&&l.y+l.h<marks.cap.y)).sort((a,b)=>titled(b)-titled(a)||a.x-b.x)[0];
   // the name in the title: {name, cat, sure} of the closest gear, and the words themselves
@@ -400,23 +400,23 @@ function readSlot([soft,f],c,p,cat,item,seen){
 let shotTurn=0;
 async function importShot(file){
   const me=++shotTurn, wait=el('div');wait.append(el('p','Reading your screenshot...'),el('p','Windows does this on your computer. The picture is not sent anywhere or kept.','dim'));
-  screen('Build from a screenshot','',wait,[btn('Cancel',closeAct)]);$('act').classList.add('snug');
+  screen('Copy from a screenshot','',wait,[btn('Cancel',closeAct)]);$('act').classList.add('snug');
   const gone=()=>me!==shotTurn||!wait.isConnected||!$('act').open;
-  try{const cv=await shotCanvas(file), r=await readShot(cv);if(!gone())checkShot(cv,r)}
+  try{const cv=await shotCanvas(file), r=await readPicture(cv);if(!gone())({build:checkShot,arsenal:checkArsenal,shards:checkShards})[r.kind](cv,r)}
   catch(e){if(!gone())askShot(e.message)}
 }
 // no picture yet, or one that did not work
 function askShot(problem){
   const d=el('div'), pick=el('input');pick.type='file';pick.accept='image/*';pick.hidden=true;pick.onchange=()=>{if(pick.files[0])importShot(pick.files[0])};
   if(problem){const p=el('p',problem,'bad');p.setAttribute('role','alert');d.append(p)}
-  const ol=el('ol',null,'shotsteps');for(const t of ['In the game, open Upgrade on your Warframe, weapon, companion or Archwing gear and pick the config you want.','Take a screenshot of the screen: Print Screen, or Windows + Shift + S.','Come back here and press Ctrl+V. That works on any page of the app.'])ol.append(el('li',t));
-  d.append(ol,el('p','You check everything before it is added, and it always becomes a new config. The picture stays on this computer.','dim'),pick);
-  screen('Build from a screenshot','',d,[btn('Cancel',closeAct),btn('Pick a picture file',()=>pick.click(),'primary')]);$('act').classList.add('snug');
+  const ol=el('ol',null,'shotsteps');for(const t of ['In the game, open one of these screens: Upgrade on any gear for its mods, the main Arsenal for what you have equipped, or the Helminth\'s Archon Shards for your shards.','Take a screenshot of the screen: Print Screen, or Windows + Shift + S.','Come back here and press Ctrl+V. That works on any page of the app, and it sees by itself which screen it is.'])ol.append(el('li',t));
+  d.append(ol,el('p','You check everything before it is added. Mods always become a new config. The picture stays on this computer.','dim'),pick);
+  screen('Copy from a screenshot','',d,[btn('Cancel',closeAct),btn('Pick a picture file',()=>pick.click(),'primary')]);$('act').classList.add('snug');
 }
 $('shotb').onclick=()=>askShot();
 addEventListener('paste',e=>{
   const file=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(!file||!D)return;
-  const open=[...document.querySelectorAll('dialog[open]')].at(-1), ours=$('act').open&&$('actbody').querySelector('.shotsteps,.shotgrid');
+  const open=[...document.querySelectorAll('dialog[open]')].at(-1), ours=$('act').open&&$('actbody').querySelector('.shotsteps,.shotcheck');
   if(open&&!(open===$('act')&&ours)){say('Close this window first, then paste the screenshot again');return}
   e.preventDefault();importShot(file);
 });
