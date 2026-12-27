@@ -1,8 +1,8 @@
 // Share codes: a whole loadout as one line of text, and the way back.
 // VITRU1-<base64 of zlib-deflated JSON>. The 1 is the format: raise it when older apps could no longer read a new code.
 // zlib carries a checksum, so a clipped or mistyped code is refused instead of half read. The JSON, defaults left out:
-//   {n:name, f:focus, s:[[shard color,bonus,tauforged]|0], r:[riven], g:[{r:role,c:category,i:item,a:active config,o:forma,x:1 without reactor,b:[config]}]}
-//   config {n:name, k:slot kinds, p:slot polarities, l:ranks (base 36), m:[mods], t:attack, v:[valence,%], e:[genesis on, perk of tier 2, 3, 4, 5], h:parts, u:manual bonuses}
+//   {n:name, i:role when only that one config is shared, f:focus, s:[[shard color,bonus,tauforged]|0], r:[riven], g:[{r:role,c:category,i:item,a:active config,o:forma,x:1 without reactor,b:[config]}]}
+//   config {n:name, k:slot kinds, p:slot polarities, l:ranks (base 36), m:[mods], t:attack, v:[valence,%], e:[genesis on, perk of tier 2, 3, 4, 5], h:parts, u:manual bonuses, w:[ability slot, helminth ability]}
 //   a mod is '' when empty, a number for a riven in r, the FNV-1a hash of its uniqueName in base 36, or the whole uniqueName (starts with /)
 // Codes come from other people: everything is checked against the game data and copied field by field. Notes are never sent.
 const CODEVER=1, CODEMAX=20000, CODEROOM=300000, DISCORDMAX=2000;
@@ -61,9 +61,11 @@ function shareData(l,activeOnly){
       if(c.attack)o.t=c.attack;if(c.valence)o.v=[c.valence.type,c.valence.pct];
       if(c.evo)o.e=[c.evo.on?1:0,...[2,3,4,5].map(t=>c.evo[t]||'')];
       if(c.parts?.some(Boolean))o.h=c.parts;if(c.custom.trim())o.u=c.custom;
+      if(c.helminth)o.w=[c.helminth.slot,c.helminth.id];
       return o});
     x.g.push(g);
   }
+  if(l.only)x.i=l.only;
   if(rivens.length)x.r=rivens.map(({id,shared,...rest})=>rest);
   return x;
 }
@@ -86,7 +88,8 @@ function readShared(x){
       return Array.isArray(s)&&Object.hasOwn(SHARDS,s[0])&&whole(s[1],0,SHARDS[s[0]][2].length-1,-1)>=0?{c:s[0],o:s[1],tau:!!s[2]}:null});
   }
   if(!Object.keys(data.items).length)throw Error(lost.length?'Your game data does not have '+lost.join(', ')+'. Use "Update game data" in Settings, then try again.':'There is no gear in that code.');
-  return {data,rivens,lost:[...new Set(lost)]};
+  const only=Object.hasOwn(data.items,x.i)&&data.items[x.i].configs.length===1?x.i:null;
+  return {data,rivens,only,lost:[...new Set(lost)]};
 }
 function readConfig(c,cat,it,rivens,lost){
   const out={cat,item:it.name,notes:'',custom:words(c.u,2000),attack:whole(c.t,0,Math.max(0,(it.attacks?.length||1)-1),0)};
@@ -102,6 +105,7 @@ function readConfig(c,cat,it,rivens,lost){
   Object.assign(out,normalize({cat,item:it.name,slots}));
   if(Array.isArray(c.v)&&VALENCE.includes(c.v[0])&&c.v[1]>=25&&c.v[1]<=60)out.valence={type:c.v[0],pct:+c.v[1]};
   if(Array.isArray(c.e)){out.evo={on:!!c.e[0]};[2,3,4,5].forEach((t,i)=>{const p=words(c.e[i+1],60);if(p)out.evo[t]=p})}
+  if(cat==='Warframes'&&Array.isArray(c.w)&&whole(c.w[0],0,(it.abilities?.length||0)-1,-1)>=0&&helminthEntry(c.w[1]))out.helminth={slot:c.w[0],id:c.w[1]};
   if(Array.isArray(c.h))out.parts=[words(c.h[0],40),words(c.h[1],40)];
   return out;
 }
@@ -113,9 +117,9 @@ async function copyText(text,box){
   try{await navigator.clipboard.writeText(text);return true}catch{}
   box.focus();box.select();try{return document.execCommand('copy')}catch{return false}
 }
-function sharedList(data){
+function sharedList(data,only){
   const g=el('div',null,'sharelist');
-  for(const [r,e] of Object.entries(data.items)){
+  for(const [r,e] of Object.entries(data.items)){if(only&&r!==only)continue;
     const c=e.configs[e.active], n=k=>c.slots.filter(s=>s.id&&(s.kind==='Arcane')===k).length, d=el('div',null,'shareitem'), t=el('div');
     const count=(v,w)=>v?[v+' '+w+(v>1?'s':'')]:[];
     t.append(el('small',ROLES[r][0],'dim'),el('b',c.item),el('small',[...count(n(false),'mod'),...count(n(true),'arcane'),...count(e.configs.length>1?e.configs.length:0,'config'),...count((e.shards||[]).filter(Boolean).length,'shard')].join(' \u00b7 ')||'No mods','dim'));
@@ -123,52 +127,91 @@ function sharedList(data){
   return g;
 }
 const codeBox=label=>{const t=el('textarea',null,'codebox');t.setAttribute('aria-label',label);t.spellcheck=false;t.autocomplete='off';return t};
-async function shareCode(){
-  if(!Object.keys(L.items).length){say('Pick some gear first, then share it.');return}
+// One config as a small loadout. Something that belongs to a Warframe, Necramech or companion brings it along, without mods: it cannot exist alone.
+const ownerRole=(r,b)=>r==='mechex'?'mech':isExaltedRole(r)?'frame':clawsOf(b)?'companion':null;
+function oneConfig(r){
+  const e=L.items[r], c=e.configs[e.active], named=e.names?.[e.active]||'', o=ownerRole(r,c), owner=o&&build(o), items={};
+  if(owner)items[o]={active:0,names:[],configs:[{...fresh(owner.cat,owner.item),...(owner.parts?{parts:owner.parts}:{})}]};
+  items[r]={...e,active:0,names:[named],configs:[c]};
+  return {name:c.item+(named?' - '+named:''),items,only:r};
+}
+function shareConfig(){
+  if(!hasBuild(B)&&!B.helminth){say('This config is empty. Put some mods in it first.');return}
+  shareCode(oneConfig(role));
+}
+async function shareCode(l){
+  if(!Object.keys(l.items).length){say('Pick some gear first, then share it.');return}
   let x, code, short=false;
   try{
-    code=await packCode(x=shareData(L));
-    if(code.length>DISCORDMAX&&x.g.some(g=>g.b.length>1)){code=await packCode(x=shareData(L,true));short=true}
+    code=await packCode(x=shareData(l));
+    if(code.length>DISCORDMAX&&x.g.some(g=>g.b.length>1)){code=await packCode(x=shareData(l,true));short=true}
   }catch(e){say('Could not make a code: '+e.message);return}
   const box=codeBox('Share code'), d=el('div'), msg=el('p',null,'copied'), data=readShared(x).data;
   box.readOnly=true;box.value=code;box.onclick=()=>box.select();msg.setAttribute('role','status');
   const tell=ok=>{msg.textContent=ok?'Copied. Paste it to a friend, and they click Add code in their Arsenal.':'Windows did not allow the copy. Click the code and press Ctrl+C.'};
-  d.append(msg,box,sharedList(data));
+  d.append(msg,box,sharedList(data,l.only));
   if(short)d.append(el('p','This loadout has a lot of configs. Only the one selected on each item is in the code, so it fits in a Discord message.'));
   if(code.length>DISCORDMAX)d.append(el('p','At '+code.length+' characters it is too long for one Discord message. Send it as a text file.','bad'));
-  d.append(el('p','Mods, polarities, shards and rivens are included. Your notes are not.','dim'));
-  screen('Share "'+L.name+'"','',d,[btn('Copy again',async()=>tell(await copyText(code,box))),btn('Done',closeAct,'primary')]);
+  d.append(el('p',!l.only?'Mods, polarities, shards and rivens are included. Your notes are not.':'Only this config is in the code: its mods, polarities'+(l.only==='frame'?', Helminth ability, Archon shards':'')+' and rivens. Your notes and the rest of your loadout are not.','dim'));
+  screen('Share "'+l.name+'"','',d,[btn('Copy again',async()=>tell(await copyText(code,box))),btn('Done',closeAct,'primary')]);
   $('act').classList.add('snug');tell(await copyText(code,box));box.scrollTop=0;
 }
+const UNSAVED=' What you have open has unsaved changes: Add and open replaces it.';
 function addCode(){
   const box=codeBox('Paste a share code'), d=el('div'), out=el('div'), msg=el('p',null,'dim');let got=null, turn=0;
   box.placeholder='Paste a code here. It starts with VITRU1-';msg.setAttribute('role','status');
-  const add=btn('Add',()=>keep(false)), open=btn('Add and open',()=>keep(true),'primary');
-  const ready=on=>{add.disabled=open.disabled=!on};
+  const add=btn('Add',()=>keep(false)), open=btn('Add and open',()=>keep(true),'primary'), into=btn('',()=>addConfig());
+  let spot=null; // where in the open loadout a single shared config can go
+  const ready=on=>{add.disabled=open.disabled=into.disabled=!on;if(!on||!got?.only)spot=null;into.hidden=!spot;
+    if(spot)into.textContent='Add to my '+build(spot).item;into.classList.toggle('primary',!!spot);open.classList.toggle('primary',!spot);
+    add.textContent=on&&got?.only?'Add as a new loadout':'Add';open.hidden=!!spot};
   const look=async()=>{
     const me=++turn;got=null;ready(false);out.replaceChildren();msg.className='dim';msg.textContent='';
     if(!box.value.trim())return;
     let r;try{r=readShared(await unpackCode(box.value))}catch(e){if(me===turn){msg.className='bad';msg.textContent=e.message}return}
     if(me!==turn)return; // something else was pasted meanwhile
-    got=r;ready(true);const n=r.rivens.filter(Boolean).length;
-    out.append(el('h3',r.data.name),sharedList(r.data));
+    got=r;spot=r.only&&configSpot(r.data.items[r.only].configs[0],r.only);ready(true);const n=r.rivens.filter(Boolean).length;
+    out.append(el('h3',r.data.name),sharedList(r.data,r.only));
     if(n)out.append(el('p','Comes with '+n+(n>1?' rivens':' riven')+', added to your riven list.'));
     if(r.data.items&&Object.values(r.data.items).some(e=>e.configs.some(c=>c.custom)))out.append(el('p','It has manual bonuses typed in by the sender, which change the numbers shown.'));
     if(r.lost.length)out.append(el('p','Not in your game data: '+r.lost.join(', ')+'.','bad'));
-    msg.textContent='Saved as a new loadout under "Shared with me". Yours are not changed.'+(dirty()?' What you have open has unsaved changes: Add keeps it open, Add and open replaces it.':'');
+    if(r.only){
+      const b=r.data.items[r.only].configs[0], owner=Object.keys(r.data.items).find(k=>k!==r.only);
+      msg.textContent=(spot?'Add to my '+build(spot).item+' puts it in a new config in the open loadout, with the polarities it was built on. Your other configs'+(spot==='frame'?', your Archon shards':'')+' and other gear are not changed. As a new loadout, it':
+        'This is one config. '+(L.items[r.only]&&kin(build(r.only),b)?'Your '+build(r.only).item+' already has 20 configs, so it':'The open loadout has no '+b.item+', so it'))+
+        ' is saved under "Shared with me"'+(owner?', together with '+r.data.items[owner].configs[0].item+' without mods':'')+'.'+(!spot&&dirty()?UNSAVED:'');
+      return}
+    msg.textContent='Saved as a new loadout under "Shared with me". Yours are not changed.'+(dirty()?UNSAVED:'');
+  };
+  const settle=async(data,rivens)=>{const ids=await keepRivens(data,rivens);
+    for(const e of Object.values(data.items))for(const c of e.configs)for(const s of c.slots)if(s.id?.startsWith('riven:shared'))s.id=ids.get(s.id)||null};
+  const addConfig=async()=>{
+    if(!got||!spot)return;const {data,rivens,only}=got, r=spot, e=L.items[r];got=null;ready(false);
+    try{
+      await settle(data,rivens);
+      const c=data.items[only].configs[0], to=build(r);let put=c, lost=[];
+      if(c.item!==to.item)({out:put,lost}=buildOnto(c,fresh(to.cat,to.item))),put.slots.forEach((s,i)=>{if(c.slots[i]?.kind===s.kind)s.pol=c.slots[i].pol});
+      for(const k of ['valence','evo','parts'])if(!(k in put)&&to[k])put[k]=structuredClone(to[k]); // these belong to the item
+      e.names=e.names||[];e.configs.push(put);e.names[e.configs.length-1]=data.items[only].names[0]||'Shared';e.active=e.configs.length-1;
+      closeAct();openUpgrade(r);say('Added as a new config. Click Save to keep it.'+(lost.length?' Does not fit: '+lost.join(', '):''));
+    }catch(e){msg.className='bad';msg.textContent='Could not add it: '+e.message}
   };
   const keep=async show=>{
     if(!got)return;const {data,rivens}=got;got=null;ready(false);
     try{
-      const ids=await keepRivens(data,rivens);
-      for(const e of Object.values(data.items))for(const c of e.configs)for(const s of c.slots)if(s.id?.startsWith('riven:shared'))s.id=ids.get(s.id)||null;
+      await settle(data,rivens);
       const j=await post('/api/add',{...data,shared:true});await loadSaved();closeAct();
       if(show){open_(saved.find(b=>b.name===j.name));markClean();remember(j.name)}
       say('Added '+j.name+(show?'':'. Pick it from Load saved'));
     }catch(e){msg.className='bad';msg.textContent='Could not add it: '+e.message}
   };
   box.oninput=look;ready(false);d.append(box,out,msg);
-  screen('Add a shared loadout','',d,[btn('Cancel',closeAct),add,open]);$('act').classList.add('snug');box.focus();
+  screen('Add a shared build','',d,[btn('Cancel',closeAct),add,open,into]);$('act').classList.add('snug');box.focus();
+}
+// the same item in the open loadout, or another version of it, with room for one more config
+function configSpot(c,r){
+  const ok=k=>L.items[k]&&L.items[k].configs.length<20&&kin(build(k),c), all=[r,...Object.keys(L.items).filter(k=>k!==r)].filter(ok);
+  return all.find(k=>build(k).item===c.item)||all[0]||null;
 }
 // a riven you already have is used as it is; any other gets an id of its own, so it can never stand in for one of yours
 async function keepRivens(data,rivens){
@@ -180,4 +223,4 @@ async function keepRivens(data,rivens){
   }
   return ids;
 }
-$('share').onclick=shareCode;$('addcode').onclick=addCode;
+$('share').onclick=()=>shareCode(L);$('addcode').onclick=addCode;
