@@ -156,43 +156,49 @@ async function shareCode(l){
   screen('Share "'+l.name+'"','',d,[btn('Copy again',async()=>tell(await copyText(code,box))),btn('Done',closeAct,'primary')]);
   $('act').classList.add('snug');tell(await copyText(code,box));box.scrollTop=0;
 }
+const chosen=e=>e.configs[e.active];
 const UNSAVED=' What you have open has unsaved changes: Add and open replaces it.';
-function addCode(){
+// at: the item whose mod screen it was opened from. A build for that item goes there first, also out of a whole loadout.
+function addCode(at){
   const box=codeBox('Paste a share code'), d=el('div'), out=el('div'), msg=el('p',null,'dim');let got=null, turn=0;
   box.placeholder='Paste a code here. It starts with VITRU1-';msg.setAttribute('role','status');
   const add=btn('Add',()=>keep(false)), open=btn('Add and open',()=>keep(true),'primary'), into=btn('',()=>addConfig());
-  let spot=null; // where in the open loadout a single shared config can go
-  const ready=on=>{add.disabled=open.disabled=into.disabled=!on;if(!on||!got?.only)spot=null;into.hidden=!spot;
+  let spot=null, pick=null; // where in the open loadout one shared config can go, and which item of the code it comes from
+  const ready=on=>{add.disabled=open.disabled=into.disabled=!on;if(!on)spot=null;into.hidden=!spot;
     if(spot)into.textContent='Add to my '+build(spot).item;into.classList.toggle('primary',!!spot);open.classList.toggle('primary',!spot);
-    add.textContent=on&&got?.only?'Add as a new loadout':'Add';open.hidden=!!spot};
+    add.textContent=on&&(got?.only||spot)?'Add as a new loadout':'Add';open.hidden=!!spot};
   const look=async()=>{
     const me=++turn;got=null;ready(false);out.replaceChildren();msg.className='dim';msg.textContent='';
     if(!box.value.trim())return;
     let r;try{r=readShared(await unpackCode(box.value))}catch(e){if(me===turn){msg.className='bad';msg.textContent=e.message}return}
     if(me!==turn)return; // something else was pasted meanwhile
-    got=r;spot=r.only&&configSpot(r.data.items[r.only].configs[0],r.only);ready(true);const n=r.rivens.filter(Boolean).length;
+    got=r;pick=r.only||(at&&Object.keys(r.data.items).filter(k=>kin(chosen(r.data.items[k]),build(at))).sort((a,b)=>(b===at)-(a===at))[0])||null;spot=pick&&configSpot(chosen(r.data.items[pick]),at||pick);ready(true);const n=r.rivens.filter(Boolean).length;
     out.append(el('h3',r.data.name),sharedList(r.data,r.only));
     if(n)out.append(el('p','Comes with '+n+(n>1?' rivens':' riven')+', added to your riven list.'));
     if(r.data.items&&Object.values(r.data.items).some(e=>e.configs.some(c=>c.custom)))out.append(el('p','It has manual bonuses typed in by the sender, which change the numbers shown.'));
     if(r.lost.length)out.append(el('p','Not in your game data: '+r.lost.join(', ')+'.','bad'));
+    const here=at&&build(at).item;
+    if(pick&&!r.only){
+      msg.textContent=(spot?'Add to my '+build(spot).item+' takes only the '+chosen(r.data.items[pick]).item+' config selected in this loadout, as a new config. Nothing else of yours is changed. ':'Your '+here+' already has 20 configs. ')+(spot?'Add as a new loadout saves':'Add saves')+' all of it under "Shared with me".'+(!spot&&dirty()?UNSAVED:'');
+      return}
     if(r.only){
-      const b=r.data.items[r.only].configs[0], owner=Object.keys(r.data.items).find(k=>k!==r.only);
-      msg.textContent=(spot?'Add to my '+build(spot).item+' puts it in a new config in the open loadout, with the polarities it was built on. Your other configs'+(spot==='frame'?', your Archon shards':'')+' and other gear are not changed. As a new loadout, it':
-        'This is one config. '+(L.items[r.only]&&kin(build(r.only),b)?'Your '+build(r.only).item+' already has 20 configs, so it':'The open loadout has no '+b.item+', so it'))+
+      const b=r.data.items[r.only].configs[0], owner=Object.keys(r.data.items).find(k=>k!==r.only), full=!spot&&Object.keys(L.items).find(k=>kin(build(k),b));
+      msg.textContent=(here&&!kin(b,build(at))?'This code is for '+b.item+', not '+here+'. ':'')+(spot?'Add to my '+build(spot).item+' puts it in a new config in the open loadout, with the polarities it was built on. Your other configs'+(spot==='frame'?', your Archon shards':'')+' and other gear are not changed. As a new loadout, it':
+        'This is one config. '+(full?'Your '+build(full).item+' already has 20 configs, so it':'The open loadout has no '+b.item+', so it'))+
         ' is saved under "Shared with me"'+(owner?', together with '+r.data.items[owner].configs[0].item+' without mods':'')+'.'+(!spot&&dirty()?UNSAVED:'');
       return}
-    msg.textContent='Saved as a new loadout under "Shared with me". Yours are not changed.'+(dirty()?UNSAVED:'');
+    msg.textContent=(here?'This is a whole loadout with no '+here+' in it. ':'')+'Saved as a new loadout under "Shared with me". Yours are not changed.'+(dirty()?UNSAVED:'');
   };
   const settle=async(data,rivens)=>{const ids=await keepRivens(data,rivens);
     for(const e of Object.values(data.items))for(const c of e.configs)for(const s of c.slots)if(s.id?.startsWith('riven:shared'))s.id=ids.get(s.id)||null};
   const addConfig=async()=>{
-    if(!got||!spot)return;const {data,rivens,only}=got, r=spot, e=L.items[r];got=null;ready(false);
+    if(!got||!spot)return;const {rivens}=got, only=pick, r=spot, e=L.items[r], data={items:{[only]:got.data.items[only]}};got=null;ready(false);
     try{
       await settle(data,rivens);
-      const c=data.items[only].configs[0], to=build(r);let put=c, lost=[];
+      const from=data.items[only], c=chosen(from), to=build(r);let put=c, lost=[];
       if(c.item!==to.item)({out:put,lost}=buildOnto(c,fresh(to.cat,to.item))),put.slots.forEach((s,i)=>{if(c.slots[i]?.kind===s.kind)s.pol=c.slots[i].pol});
       for(const k of ['valence','evo','parts'])if(!(k in put)&&to[k])put[k]=structuredClone(to[k]); // these belong to the item
-      e.names=e.names||[];e.configs.push(put);e.names[e.configs.length-1]=data.items[only].names[0]||'Shared';e.active=e.configs.length-1;
+      e.names=e.names||[];e.configs.push(put);e.names[e.configs.length-1]=from.names[from.active]||'Shared';e.active=e.configs.length-1;
       closeAct();openUpgrade(r);say('Added as a new config. Click Save to keep it.'+(lost.length?' Does not fit: '+lost.join(', '):''));
     }catch(e){msg.className='bad';msg.textContent='Could not add it: '+e.message}
   };
@@ -223,4 +229,4 @@ async function keepRivens(data,rivens){
   }
   return ids;
 }
-$('share').onclick=()=>shareCode(L);$('addcode').onclick=addCode;
+$('share').onclick=()=>shareCode(L);$('addcode').onclick=()=>addCode();
