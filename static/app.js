@@ -441,7 +441,9 @@ const configName=(e,i)=>e.names?.[i]||'Config '+(i<26?String.fromCharCode(65+i):
 const build=r=>{const e=L.items[r];return e&&e.configs[e.active]};
 const pickable=c=>D[c].filter(x=>x.type!=='Zaw Component'&&!/^Pet (Resource|Parts)$/.test(x.type)&&!x.bound).sort((a,b)=>a.name.localeCompare(b.name));
 function equip(r,cat,name){
-  const c=fresh(cat,name); L.items[r]={active:0,names:[],configs:[c,structuredClone(c),structuredClone(c)]}; delete pins[r];
+  shelve(r);const own=setEntry(r,cat,name);delete shelf[setKey(r,name)];delete pins[r];
+  if(own){L.items[r]=own;return} // a weapon brings its configs along
+  const c=fresh(cat,name); L.items[r]={active:0,names:[],configs:[c,structuredClone(c),structuredClone(c)]};
 }
 const TYPE={ // colour, glyph path after the game's own symbol, 1 when it is filled in
   impact:['#8fb3c9','M9.5 4.5 13 2.5 21.5 11 19.5 14.5 16 11 5.5 21.5 2.5 18.5 13 8z',1],puncture:['#c9c9a0','M5 2.5 19 21.5M5.6 16A8.6 4 -30 1 0 18.4 8A8.6 4 -30 1 0 5.6 16'],slash:['#e0605a','M4.5 2.5C3 12 10 20.5 21.5 21.5C13 18 8.5 12 8.5 4z',1],
@@ -495,7 +497,7 @@ function syncExalted(){
   for(const [c,name] of [...list])if(c==='Pets'){const w=ownWeapon(D.Pets.find(x=>x.name===name));if(w)list[2]=['SentinelWeapons',w.name]}
   for(const [i,r] of ['exalted1','exalted2','exalted3'].entries()){
     const want=list[i], have=build(r);
-    if(!want){delete L.items[r];delete pins[r];if(hover===r)hover='frame'}
+    if(!want){shelve(r);delete L.items[r];delete pins[r];if(hover===r)hover='frame'}
     else if(!have||have.item!==want[1]||have.cat!==want[0])equip(r,want[0],want[1]);
   }
   TABS.Warframe=['frame','primary','secondary','melee',...['exalted1','exalted2','exalted3'].filter(r=>L.items[r])];
@@ -561,7 +563,7 @@ function renderConfigs(){
   const redo=()=>openUpgrade(role);
   const add=btn('+',()=>{e.configs.push(blankConfig(B));e.names[e.configs.length-1]='';e.active=e.configs.length-1;redo();say('New empty config')});
   add.title='New empty config';add.setAttribute('aria-label','New empty config');add.disabled=e.configs.length>=20;
-  const del=btn('Delete',()=>{if(!confirm('Delete "'+configName(e,e.active)+'"?'))return;e.configs.splice(e.active,1);e.names.splice(e.active,1);e.active=Math.max(0,e.active-1);redo()});
+  const del=btn('Delete',()=>{if(!confirm('Delete "'+configName(e,e.active)+'"?'+(isShared(B.cat)?' Every loadout with '+B.item+' loses it once you save.':'')))return;e.configs.splice(e.active,1);e.names.splice(e.active,1);e.active=Math.max(0,e.active-1);redo()});
   del.disabled=e.configs.length<2;
   $('configs').replaceChildren(...e.configs.map((c,i)=>{const b=btn(configName(e,i),()=>{e.active=i;redo()},e.active===i?'on':'');b.ondblclick=()=>renameConfigs(i);return b}),add,del,configTools());
 }
@@ -816,7 +818,7 @@ async function loadData(){
   D=data;HELM=helm;STATS=stats;EVOS=evos.weapons;SHOTS=shots; // swapped in together, so nothing is drawn from half-loaded data
   prep();$('ver').textContent='Data '+(D.version||'missing')}
 async function refresh(){await loadData();if(typeof findReset==='function')findReset();if(typeof badge==='function')badge()}
-async function loadSaved(){saved=await(await fetch('/api/builds')).json();await loadRivens();$('builds').replaceChildren(new Option('Load saved…',''),...savedOptions())}
+async function loadSaved(){saved=await(await fetch('/api/builds')).json();await loadRivens();await loadSets();$('builds').replaceChildren(new Option('Load saved…',''),...savedOptions())}
 // your own first; builds added from a share code sit in a group of their own
 function savedOptions(){
   const all=saved.map((b,i)=>[b,new Option(b.name,i)]), mine=all.filter(([b])=>!b.shared).map(x=>x[1]), theirs=all.filter(([b])=>b.shared).map(x=>x[1]);
@@ -829,7 +831,7 @@ function open_(data){
   let moved=false;
   if(data.items){ // full loadout
     const items=moveMech(data.items);moved=items!==data.items;
-    const ok=Object.entries(items).filter(([r,e])=>ROLES[r]&&e.configs?.length>=1&&e.configs.length<=20&&e.configs.every(okBuild)&&Number.isInteger(e.active)&&e.configs[e.active]);
+    const ok=Object.entries(items).filter(([r,e])=>ROLES[r]&&e?.configs?.length>=1&&e.configs.length<=200&&e.configs.every(okBuild)&&Number.isInteger(e.active)&&e.configs[e.active]);
     if(!ok.length)throw Error('nothing usable in that file');
     L={name:String(data.name||'Imported'),focus:String(data.focus||''),items:Object.fromEntries(structuredClone(ok)),...(data.shared===true?{shared:true}:{})};
     for(const e of Object.values(L.items)){e.configs=e.configs.map(normalize).map(settleCodes);e.names=(Array.isArray(e.names)?e.names:[]).map(n=>n?String(n).slice(0,30):'')}
@@ -838,7 +840,7 @@ function open_(data){
     const r=Object.keys(ROLES).find(r=>!isExaltedRole(r)&&ROLES[r][1].includes(data.cat));
     L.items[r]={active:0,names:[],configs:[0,1,2].map(()=>normalize(structuredClone(data)))};L.name=data.name||L.name;hover=r;tab=Object.keys(TABS).find(t=>TABS[t].includes(r));
   }
-  pins={};bench={};giveClaws();show('arsenal');renderArsenal();
+  pins={};bench={};shelf={};giveClaws();show('arsenal');renderArsenal();
   if(moved)say('Your Necramech has its own place now: the Archwing tab');
 }
 // the loadout as it was when last saved or loaded, to know if anything changed since
@@ -855,7 +857,7 @@ async function save(){
   if(!name)return false;
   const was=L.name, shared=L.shared;
   if(shared&&name.toLowerCase()!==was.toLowerCase())delete L.shared;
-  try{L.name=name;const j=await post('/api/save',L);L.name=j.name;await loadSaved();markClean();remember(j.name);say('Saved '+j.name);return true}catch(e){L.name=was;if(shared)L.shared=true;say(e.message);return false}
+  try{L.name=name;const j=await saveOpen();markClean();remember(j.name);say('Saved '+j.name);return true}catch(e){L.name=was;if(shared)L.shared=true;say(e.message);return false}
 }
 $('save').onclick=$('save2').onclick=save;
 $('rename').onclick=async()=>{
@@ -865,15 +867,15 @@ $('rename').onclick=async()=>{
   if(!same&&saved.some(b=>b.name.toLowerCase()===name.toLowerCase())){say('Another loadout already has that name');return}
   try{
     if(had&&same)await post('/api/delete',{name:old}); // Windows treats both spellings as one file
-    L.name=name;const j=await post('/api/save',L);L.name=j.name;
+    L.name=name;const j=await saveOpen();
     if(had&&!same&&j.name.toLowerCase()!==old.toLowerCase())await post('/api/delete',{name:old});
     await loadSaved();renderArsenal();markClean();remember(j.name);say('Renamed to '+j.name);
   }catch(e){L.name=old;renderArsenal();say(e.message)}
 };
 $('builds').onchange=()=>{const b=saved[$('builds').value];$('builds').value='';if(b)try{open_(b);markClean();remember(b.name)}catch(e){say(e.message)}};
-$('del').onclick=async()=>{if(saved.some(b=>b.name===L.name)&&confirm('Delete saved loadout "'+L.name+'"?')){await post('/api/delete',{name:L.name});if(lastLoadout()===L.name)remember(null);await loadSaved();say('Moved to builds/history')}else say('Nothing saved under that name')};
+$('del').onclick=async()=>{if(saved.some(b=>b.name===L.name)&&confirm('Delete saved loadout "'+L.name+'"? Your weapons keep their configs.')){await post('/api/delete',{name:L.name});if(lastLoadout()===L.name)remember(null);await loadSaved();say('Moved to builds/history')}else say('Nothing saved under that name')};
 $('export').onclick=async()=>{
-  const file=(L.name||'loadout').replace(/[\\/:*?"<>|]/g,'-')+'.json', text=JSON.stringify({...L,rivens:rivensIn(L)},null,1);
+  const file=(L.name||'loadout').replace(/[\\/:*?"<>|]/g,'-')+'.json', text=JSON.stringify({...unlinked(L),rivens:rivensIn(L)},null,1);
   const done=where=>{const d=el('div');d.append(el('p',where),el('p','This is a backup copy of the loadout. Import loads it back.','dim'));screen('Loadout exported','',d,[btn('OK',closeAct)]);$('act').classList.add('snug')};
   if(window.showSaveFilePicker)try{ // Windows asks where to put it
     const h=await showSaveFilePicker({suggestedName:file,types:[{description:'Vitruvian loadout',accept:{'application/json':['.json']}}]});
@@ -883,7 +885,7 @@ $('export').onclick=async()=>{
   done('Saved to your Downloads folder as "'+file+'"');
 };
 $('importb').onclick=()=>$('import').click();
-$('import').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());open_(data);const n=await takeRivens(data.rivens);if(n)renderArsenal();say('Imported'+(n?' with '+n+(n>1?' rivens':' riven'):'')+'. Click Save to keep it.')}catch{say('That file is not a build.')}e.target.value=''};
+$('import').onchange=async e=>{try{const data=unlinked(JSON.parse(await e.target.files[0].text()));open_(data);const n=await takeRivens(data.rivens);if(n)renderArsenal();say('Imported'+(n?' with '+n+(n>1?' rivens':' riven'):'')+'. Click Save to keep it.')}catch{say('That file is not a build.')}e.target.value=''};
 $('update').onclick=async()=>{say('Checking…');try{const j=await post('/api/update',{});await refresh();renderArsenal();say(j.problems?.length?'Some sources failed: '+j.problems.join('; '):j.updated?'Updated':'Already current')}catch(e){say('Update failed: '+e.message)}};
 $('swapq').oninput=renderSwap;$('swapx').onclick=()=>$('swap').close();
 for(const id of ['custom','notes'])$(id).oninput=()=>{B[id]=$(id).value;renderStats()};
@@ -1084,8 +1086,7 @@ $('search').onkeydown=e=>{
   if(e.key==='Enter')$('list').firstElementChild?.click();
   if(e.key==='Escape'){e.stopPropagation();e.target.value='';e.target.blur();renderList()}
 };
-(async()=>{pullData();await loadData();for(const [r,c,n] of [['frame','Warframes','Mirage Prime'],['primary','Primary','Phenmor'],['secondary','Secondary','Kuva Nukor'],['melee','Melee','Syam']])if(D[c].some(x=>x.name===n))equip(r,c,n);
-  await loadSaved();
+(async()=>{pullData();await loadData();await loadSaved();for(const [r,c,n] of [['frame','Warframes','Mirage Prime'],['primary','Primary','Phenmor'],['secondary','Secondary','Kuva Nukor'],['melee','Melee','Syam']])if(D[c].some(x=>x.name===n))equip(r,c,n);
   const last=saved.find(b=>b.name===lastLoadout());
   // the guard entry stops "back" on the first screen from leaving the app and losing unsaved work
   if(!history.state){history.replaceState({s:'guard'},'');history.pushState({s:'arsenal'},'')}else history.replaceState({s:'arsenal'},'');

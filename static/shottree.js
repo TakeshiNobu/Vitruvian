@@ -50,8 +50,10 @@ function treePick(r,weapon,i){
 function checkTree(cv,r){
   const d=el('div',null,'shotcheck'), head=el('div',null,'shothead two'), grid=el('div',null,'geargrid'), msg=el('p',null,'shotmsg'), where=el('select'), places=[];msg.setAttribute('role','status');
   const fit=name=>r.fits.find(x=>x.name===name)?.n||0, top=r.fits[0].n, near=n=>fit(n)>top-.02;
-  const scan=(items,name)=>{for(const [role,e] of Object.entries(items||{})){const c=e?.configs?.[e.active];if(c&&evoData(c)&&okBuild(c)&&r.weapons[c.item]?.length===r.discs.length)places.push({role,name,item:c.item,entry:e,text:c.item+(name?', in your saved loadout "'+name+'"':', in the open loadout')})}};
-  scan(L.items);for(const b of saved)if(!b.shared&&b.name!==L.name)scan(b.items,b.name);
+  const scan=items=>{for(const [role,e] of Object.entries(items||{})){const c=e?.configs?.[e.active];if(c&&evoData(c)&&okBuild(c)&&r.weapons[c.item]?.length===r.discs.length)places.push({role,item:c.item,entry:e,text:c.item+', in the open loadout'})}};
+  scan(L.items);
+  // the weapons you have that are not in the open loadout: evolutions are on the weapon, so no loadout matters
+  for(const [k,e] of SETS){const c=e.configs[0];if(evoData(c)&&r.weapons[c.item]?.length===r.discs.length&&!places.some(p=>p.item===c.item))places.push({role:setRole(k,Object.keys(ROLES).find(x=>ROLES[x][1].includes(c.cat))),name:k,item:c.item,entry:e,text:c.item+', your configs'})}
   if(!places.length){const names=r.fits.filter(x=>near(x.name)).map(x=>x.name);return askShot('That is an Incarnon evolution tree'+(names.length<5?', most likely of the '+names.join(' or the '):'')+'. Put the weapon in your loadout first, then paste the picture again.')}
   places.sort((a,b)=>near(b.item)-near(a.item)||!!a.name-!!b.name);
   where.append(...places.map((p,i)=>new Option(p.text,i)));const label=el('label','Which weapon is it?');label.append(where);head.append(label);
@@ -69,9 +71,9 @@ function checkTree(cv,r){
     add.disabled=true;const p=place(), clean=!dirty()&&!L.shared&&saved.some(b=>b.name===L.name), change={on:true};picks.forEach((x,i)=>change[i+2]=x.perk);
     try{
       if(!p.name){setEvo(p.role,change);closeAct();if(!$('incarnon').hidden)renderEvo();else if(!$('upgrade').hidden)render();else renderArsenal();
-        if(clean){await post('/api/save',L);await loadSaved();markClean();say('Evolutions saved on '+p.item)}else say('Evolutions are set on '+p.item+'. Click Save to keep them');return}
-      const b=structuredClone(saved.find(b=>b.name===p.name));for(const c of b.items[p.role].configs)c.evo={...(c.evo&&typeof c.evo==='object'?c.evo:{}),...change};
-      await post('/api/save',b);await loadSaved();closeAct();say('Evolutions saved on '+p.item+' in '+p.name);
+        if(clean){await saveOpen();markClean();say('Evolutions saved on '+p.item)}else say('Evolutions are set on '+p.item+'. Click Save to keep them');return}
+      const e=setEntry(p.role,p.entry.configs[0].cat,p.item);for(const c of e.configs)c.evo={...(c.evo&&typeof c.evo==='object'?c.evo:{}),...change};
+      await saveSet(p.role,e,true);await loadSaved();closeAct();say('Evolutions saved on '+p.item);
     }catch(e){if($('act').open){msg.className='shotmsg bad';msg.textContent='Could not save them: '+e.message;add.disabled=false}else say('The evolutions are set, but could not be saved: '+e.message)}
   },'primary');
   d.append(head,msg,grid,el('p','Evolutions belong to the weapon, so every config of it gets them.','dim'));

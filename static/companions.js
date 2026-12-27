@@ -80,9 +80,10 @@ let bench={}; // weapons put aside while another kind of companion is out, so go
 function followPet(){
   const pet=itemOf(build('companion')), e=L.items.cweapon, w=itemOf(build('cweapon'));if(!pet||(w&&canCarry(pet,w)))return;
   const key=x=>isBeast(x)?x.name:petKind(x)==='hound'?'hound':'robotic';
+  shelve('cweapon');
   if(e){bench[w.claws?w.claws.pet:cwGroup(w)]=e;delete L.items.cweapon;delete pins.cweapon}
   const own=ownWeapon(pet);
-  if(bench[key(pet)]){L.items.cweapon=bench[key(pet)];delete bench[key(pet)]}
+  if(bench[key(pet)]){const e=bench[key(pet)], w=e.configs[e.active], k=setKey('cweapon',w.item);L.items.cweapon=setEntry('cweapon',w.cat,w.item)||e;delete shelf[k];delete bench[key(pet)]}
   else if(own)equip('cweapon','SentinelWeapons',own.name);
 }
 // loadouts saved before claws were in the app: the beast gets them, nothing that was saved is touched

@@ -58,8 +58,11 @@ function copyPlaces(){
   const mine=L.items[role], out=[{item:B.item,entry:mine}];
   const usable=e=>Array.isArray(e?.configs)&&e.configs.length&&e.configs.every(okBuild)&&kin(e.configs[0],B);
   for(const [r,e] of Object.entries(L.items))if(e!==mine&&usable(e))out.push({item:e.configs[0].item,where:ROLES[r][0],entry:e});
+  // a weapon's configs are not in a loadout, so its other versions come from your weapons
+  if(isShared(B.cat)){const open=new Set(Object.entries(L.items).map(([r,e])=>setKey(r,e.configs[e.active].item)));
+    for(const [k,e] of SETS)if(!open.has(k)&&usable(e))out.push({item:e.configs[0].item,where:/ on Necramech$/.test(k)?'on your Necramech':e.configs[0].item===B.item?'on your Archwing':'',entry:e,save:{set:k}})}
   const others=[];
-  for(const b of saved)if(!b.shared&&b.name!==L.name&&b.items)for(const [r,e] of Object.entries(b.items))
+  if(!isShared(B.cat))for(const b of saved)if(!b.shared&&b.name!==L.name&&b.items)for(const [r,e] of Object.entries(b.items))
     if(ROLES[r]&&usable(e))others.push({item:e.configs[0].item,where:'in "'+b.name+'"',entry:e,save:{name:b.name,role:r}});
   out.push(...others.sort((a,b)=>(a.item===B.item)-(b.item===B.item))); // stable: the other versions come first
   if(!isExaltedRole(role)&&!clawsOf(B))for(const x of pickable(B.cat))if(x.name!==B.item&&kin({cat:B.cat,item:x.name},B)&&!out.some(p=>p.item===x.name))out.push({item:x.name,make:true});
@@ -70,7 +73,7 @@ function duplicateConfig(){
   d.append(el('p','Pick where to copy "'+configName(e,e.active)+'".','dim'));
   for(const p of copyPlaces()){
     const h=el('h3',p.item);if(p.where)h.append(el('small',p.where,'dim'));d.append(h);
-    if(p.make){const b=btn('New loadout with '+p.item,()=>copyToNew(from,p.item),'cfgrow');d.append(b);continue}
+    if(p.make){const b=btn(isShared(B.cat)?'Put it on '+p.item:'New loadout with '+p.item,()=>copyToNew(from,p.item),'cfgrow');d.append(b);continue}
     p.entry.configs.forEach((c,i)=>{
       const now=p.entry===e&&i===e.active, n=modCount(c), b=btn('',()=>copyTo(from,p,i),'cfgrow'+(now?' now':''));b.disabled=now;
       b.append(el('span',configName(p.entry,i)),el(now?'b':'small',now?'CURRENT':n?n+' equipped':inUse(c)?'In use':'Empty',now?'':'dim'));d.append(b)});
@@ -79,22 +82,27 @@ function duplicateConfig(){
 }
 async function copyTo(from,p,i){
   const old=p.entry.configs[i], name=configName(p.entry,i), where=p.item+', '+name+(p.where?' ('+p.where+')':'');
-  if(inUse(old)&&!await ask({title:'Replace "'+name+'"?',text:'Everything on '+where+' ('+modCount(old)+' equipped) is replaced, including its manual bonuses and notes. You can undo it for a minute.'+(p.save?' That loadout is saved right away.':''),buttons:[['Replace it','yes'],['Cancel',null]]}))return;
+  if(inUse(old)&&!await ask({title:'Replace "'+name+'"?',text:'Everything on '+where+' ('+modCount(old)+' equipped) is replaced, including its manual bonuses and notes. You can undo it for a minute.'+(p.save?p.save.set?' It is saved right away, for every loadout with '+p.item+'.':' That loadout is saved right away.':''),buttons:[['Replace it','yes'],['Cancel',null]]}))return;
   // inside one item everything goes along; its name stays, like in the game
   const {out,lost}=p.entry===L.items[role]?{out:structuredClone(from),lost:[]}:buildOnto(from,old);
+  if(old.uid)out.uid=old.uid;else delete out.uid; // loadouts that selected the replaced config stay on it
   const swap=async(a,b)=>{ // put b where a is, only while a is still there unchanged
     if(!p.save){
       const at=Object.values(L.items).includes(p.entry)?p.entry.configs.findIndex(c=>c===a):-1;
-      if(at<0||JSON.stringify(a)!==was.get(a))return false;
-      was.set(b,JSON.stringify(b));p.entry.configs[at]=b;
+      if(at<0||plainCfg(a)!==was.get(a))return false;
+      was.set(b,plainCfg(b));p.entry.configs[at]=b;
       if(!$('upgrade').hidden&&L.items[role]===p.entry&&p.entry.active===at)openUpgrade(role);else if(!$('arsenal').hidden)renderArsenal();else if(!$('upgrade').hidden)render();
       return true;
+    }
+    if(p.save.set){
+      const e=structuredClone(SETS.get(p.save.set));if(!e?.configs[i]||plainCfg(e.configs[i])!==plainCfg(a))return false;
+      e.configs[i]=b;await saveSet(setRole(p.save.set,role),e);await loadSaved();return true;
     }
     const file=structuredClone(saved.find(b=>b.name===p.save.name)), to=file?.items?.[p.save.role];
     if(p.save.name===L.name||!to||JSON.stringify(to.configs[i])!==JSON.stringify(a))return false;
     to.configs[i]=b;await post('/api/save',file);await loadSaved();return true;
   };
-  const was=new Map([[old,JSON.stringify(old)]]);
+  const was=new Map([[old,plainCfg(old)]]);
   try{
     closeAct();
     if(!await swap(old,out)){say('That config changed in the meantime. Nothing was copied.');return}
@@ -106,6 +114,9 @@ async function copyTo(from,p,i){
 async function copyToNew(from,item){
   const {out,lost}=buildOnto(from,fresh(from.cat,item));
   try{
+    if(isShared(from.cat)){
+      await saveSet(role,{active:0,names:[],configs:[out,fresh(from.cat,item),fresh(from.cat,item)]});await loadSaved();closeAct();
+      say('Saved. '+item+' has it in every loadout you equip it in.'+(lost.length?' Does not fit there: '+lost.join(', '):''));return}
     const j=await post('/api/add',{name:item,focus:'',items:{[role]:{active:0,names:[],configs:[out,fresh(from.cat,item),fresh(from.cat,item)]}}});
     await loadSaved();closeAct();say('Saved as a new loadout, "'+j.name+'". Pick it from Load saved.'+(lost.length?' Does not fit there: '+lost.join(', '):''));
   }catch(e){say('Could not copy it: '+e.message)}

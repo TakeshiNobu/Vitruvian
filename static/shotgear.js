@@ -50,6 +50,7 @@ async function readArsenal(cv,{p,x,y}){
 // what the app already has for this item: the open loadout first, then the saved one with the most mods on it
 function gearEntry(role,cat,item){
   if(build(role)?.item===item&&build(role).cat===cat)return {entry:L.items[role],open:true};
+  const own=setEntry(role,cat,item);if(own)return {entry:own};if(isShared(cat))return {};
   const mods=e=>e.configs.reduce((n,c)=>n+(c.slots||[]).filter(s=>s.id).length,0);let best=null;
   for(const b of saved){const e=b.items?.[role], c=e?.configs?.[e.active];if(b.shared||c?.item!==item||c.cat!==cat||!e.configs.every(okBuild))continue;if(!best||mods(e)>mods(best.entry))best={entry:e,from:b.name}}
   return best||{};
@@ -69,7 +70,7 @@ function checkArsenal(cv,r){
     const group=(t,names)=>{const o=el('optgroup');o.label=t;o.append(...names.map(n=>new Option(n,n)));return o};
     pick.setAttribute('aria-label',label);pick.append(new Option('Leave it out',''),...(g.names.length&&g.check?[group('Fits what can be read',g.names)]:[]),group('All',all.map(x=>x.name)));pick.value=g.item;
     const paint=()=>{const {entry,from,open}=g.item?gearEntry(g.role,g.cat,g.item):{};c.classList.toggle('look',g.check);
-      note.textContent=!g.item?'Nothing is changed here':open?'Equipped now'+(entry.configs.length>1?', with its '+entry.configs.length+' configs':''):entry?'With your configs from "'+from+'"':'New here, no mods yet'};
+      note.textContent=!g.item?'Nothing is changed here':open?'Equipped now'+(entry.configs.length>1?', with its '+entry.configs.length+' configs':''):entry?from?'With your configs from "'+from+'"':'With its '+entry.configs.length+' configs':'New here, no mods yet'};
     pick.onchange=()=>{g.item=pick.value;g.check=false;paint();count()};
     c.append(el('small',label,'dim'),cut,pick,note);paint();grid.append(c)}
   count();
@@ -80,7 +81,7 @@ function checkArsenal(cv,r){
     if(!Object.keys(items).length){msg.className='shotmsg bad';msg.textContent='Nothing is picked yet.';add.disabled=false;return}
     try{
       if(where.value==='open'){
-        for(const [k,e] of Object.entries(items))if(build(k)?.item!==e.configs[e.active].item){L.items[k]=e;delete pins[k]}
+        for(const [k,e] of Object.entries(items))if(build(k)?.item!==e.configs[e.active].item){shelve(k);L.items[k]=e;delete pins[k]}
         L.focus=focus.value;tab='Warframe';hover='frame';closeAct();show('arsenal');renderArsenal();say(dirty()?'Filled in from your screenshot. Click Save to keep it':'That is what you have equipped already');return}
       const busy=dirty(), done=await post('/api/add',{name:build('frame')?.item===r.gear[0].item||!r.gear[0].item?'From screenshot':r.gear[0].item,focus:focus.value,items});await loadSaved();closeAct();
       if(!busy){open_(saved.find(b=>b.name===done.name));markClean();remember(done.name)}
@@ -175,7 +176,7 @@ function checkShards(cv,r){
     add.disabled=true;const p=place(), clean=!dirty()&&!L.shared&&saved.some(b=>b.name===L.name);
     try{
       if(!p.name){L.items.frame.shards=list();closeAct();if(!$('arsenal').hidden)renderArsenal();else if(!$('upgrade').hidden)render();
-        if(clean){await post('/api/save',L);await loadSaved();markClean();say('Archon shards saved on '+build('frame').item)}else say('Archon shards are on '+build('frame').item+'. Click Save to keep them');return}
+        if(clean){await saveOpen();markClean();say('Archon shards saved on '+build('frame').item)}else say('Archon shards are on '+build('frame').item+'. Click Save to keep them');return}
       const b=structuredClone(saved.find(b=>b.name===p.name));b.items.frame.shards=list();await post('/api/save',b);await loadSaved();closeAct();say('Archon shards saved in '+p.name);
     }catch(e){if($('act').open){msg.className='shotmsg bad';msg.textContent='Could not save them: '+e.message;add.disabled=false}else say('The shards are on, but could not be saved: '+e.message)}
   },'primary');
