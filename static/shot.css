@@ -3,7 +3,7 @@
 #act.shotwin{width:min(1240px,96vw);max-height:94vh}
 #act.shotwin #actbtns{position:sticky;bottom:0;z-index:1;padding:10px 20px;background:#08100e;border-top:1px solid var(--line)}
 .shothead{display:grid;grid-template-columns:1fr 1fr 1.6fr 90px;gap:14px;margin-bottom:14px}.shothead label{margin:0;color:var(--d)}.shothead :is(select,input){display:block;width:100%;margin-top:4px}
-.shotgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.shotgrid{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:10px}
 .shotcell{min-width:0;padding:6px;border:1px solid var(--line);display:flex;flex-direction:column;gap:5px}
 .shotcell canvas{display:block;width:100%;aspect-ratio:2/1;object-fit:contain;background:#050908}
 .shotcell select{width:100%;padding:4px 22px 4px 6px;text-overflow:ellipsis}.shotcell .ctl{margin:0;justify-content:center;flex-wrap:wrap;gap:4px;min-height:28px}.shotcell>small{text-align:center;color:var(--gold)}.shotcell>small:empty{display:none}
@@ -13,5 +13,6 @@
 .shotnums{grid-area:3/5;align-self:center;min-width:0}.shotnums :is(td,th){padding:3px 4px}.shotnums th{text-align:right;font-weight:500;color:var(--d)}.shotnums th:first-child{text-align:left}.shotnums p{margin-top:6px;font-size:12px}
 .shotcell .shotpol{width:auto;flex:1 1 92px;max-width:130px;min-width:0}.shotcell .shotpol.look{border-color:var(--gold)}
 .shotothers{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px}.shotothers[hidden]{display:none}
+.shotgrid.flat .shotmsg{grid-area:1/1/2/3}.shotgrid.flat .shottip{grid-area:1/3}.shotgrid.flat .shotnums{grid-area:1/4/2/6}
 #shotb{grid-column:1/-1}
 @media(max-width:900px){.shotgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.shotgrid>*{grid-area:auto!important}.shothead{grid-template-columns:1fr 1fr}}
