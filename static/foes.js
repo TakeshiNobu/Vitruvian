@@ -111,7 +111,7 @@ const foeTime=x=>x===null?'over '+FOE_LIMIT+'s':x<.05?'first shot':x.toFixed(1)+
 const foeNum=v=>v>=1e7?(v/1e6).toFixed(1)+'M':Math.round(v).toLocaleString('en-US');
 // your setups for this weapon: the one on screen first, then every other config that has mods and is not a copy
 function foeSetups(){
-  const e=L.items[role], seen=new Set(), key=b=>JSON.stringify({...b,notes:'',attack:0,slots:b.slots.map(s=>[s.id,s.rank])});
+  const e=L.items[role], seen=new Set(), key=b=>JSON.stringify({...b,uid:'',notes:'',attack:0,slots:b.slots.map(s=>[s.id,s.rank])});
   return [e.active,...e.configs.keys()].filter(i=>{const b=i===e.active?B:e.configs[i], k=key(b);if(seen.has(k)||(i!==e.active&&!b.slots.some(s=>s.id)))return false;seen.add(k);return true})
     .map(i=>({i,name:configName(e,i),b:{...(i===e.active?B:e.configs[i]),attack:B.attack}})).map(x=>({...x,w:foeWeapon(x.b)})).filter(x=>x.w||x.i===e.active);
 }

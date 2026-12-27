@@ -103,7 +103,7 @@ function rivenCard(m,rank){
   return c;
 }
 async function rivenDelete(m){
-  const inUse=[...saved.filter(l=>slotIds(l).includes(m.uniqueName)).map(l=>l.name),...(slotIds(L).includes(m.uniqueName)?['the loadout you have open']:[])];
+  const inUse=[...[...SETS].filter(([,e])=>slotIds({items:{e}}).includes(m.uniqueName)).map(([k])=>'your '+k),...saved.filter(l=>l.shared&&slotIds(l).includes(m.uniqueName)).map(l=>l.name),...(slotIds(L).includes(m.uniqueName)?['the loadout you have open']:[])];
   if(!confirm('Delete "'+m.name+'"?'+(inUse.length?'\n\nIt is used in '+[...new Set(inUse)].join(', ')+'. Those builds will lose it.':'')))return;
   try{await post('/api/rivendelete',{id:m.riven.id})}catch(e){say(e.message);return}
   RIVENS=RIVENS.filter(x=>x!==m);

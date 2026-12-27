@@ -9,7 +9,7 @@ function suitPrep(){
 // the mech brings its own exalted weapon, as frames do
 function syncMech(){
   const b=build('mech'), ids=itemOf(b)?.exalted||[], name=Object.keys(MECHWEAPON).find(n=>D[MECHWEAPON[n]].some(x=>x.name===n&&ids.includes(x.uniqueName)));
-  if(!name){delete L.items.mechex;delete pins.mechex;if(hover==='mechex')hover='mech'}
+  if(!name){shelve('mechex');delete L.items.mechex;delete pins.mechex;if(hover==='mechex')hover='mech'}
   else if(build('mechex')?.item!==name)equip('mechex',MECHWEAPON[name],name);
   TABS.Archwing=['archwing','archgun','archmelee','mech','mechgun',...(name?['mechex']:[])];
 }

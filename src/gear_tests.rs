@@ -185,7 +185,8 @@ fn an_older_version_can_use_the_folder_in_between() {
     assert!(d["items"]["primary"]["configs"].as_array().unwrap().iter().all(|c| c["cat"] == "Primary"));
     d.as_object_mut().unwrap().shift_remove("gear"); // saved there without a change
     t.old("Volt", d["items"].clone());
-    assert_eq!(every(&t.gun("Nova")), ["cd", "ab", ""]); // still two builds, nothing doubled
+    let mut all = every(&t.gun("Nova")); all.sort();
+    assert_eq!(all, ["", "ab", "cd"]); // still two builds, nothing doubled
     let at = d["items"]["primary"]["active"].as_u64().unwrap() as usize; // and with one
     d["items"]["primary"]["configs"][at] = cfg("cdz");
     t.old("Volt", d["items"].clone());
@@ -274,4 +275,42 @@ fn a_weapon_saved_without_a_loadout_and_one_taken_off_again() {
     t.post("/api/save", &json!({"name": "Empty", "items": {}, "also": [{"role": "primary", "entry": e}]}));
     assert_eq!(sel(&t.gun("Nova")), "ef");
     assert!(t.disk("Empty").get("also").is_none());
+}
+
+/// Many made-up folders: no build is lost or doubled, every loadout still shows what it showed, and nothing changes the second time.
+#[test]
+fn made_up_folders_lose_nothing() {
+    let mut seed = 7u64;
+    let mut roll = move |n: u64| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (seed >> 33) % n };
+    for round in 0..120 {
+        let t = T::new(&format!("random{round}"));
+        let mut wrote: Vec<(String, Value)> = vec![];
+        for l in 0..1 + roll(6) {
+            let mut names = vec![];
+            let configs: Vec<Value> = (0..1 + roll(6)).map(|_| {
+                names.push(if roll(5) == 0 { ["Boss", "Fast"][roll(2) as usize] } else { "" });
+                let mut c = cfg_p(["", "", "a", "ab", "abc", "b.a"][roll(6) as usize], [&["madurai"][..], &["madurai"], &["naramon", "umbra"], &["omni"]][roll(4) as usize]);
+                if roll(4) == 0 { c["valence"] = json!({"type": "heat", "pct": 30 + roll(3)}); }
+                if roll(6) == 0 { c["custom"] = "+10% Damage".into(); }
+                if roll(6) == 0 { c["notes"] = "mine".into(); }
+                c
+            }).collect();
+            let e = json!({"active": roll(configs.len() as u64), "names": names, "configs": configs, "forma": roll(4)});
+            wrote.push((format!("L{l}"), e.clone()));
+            t.old(&format!("L{l}"), json!({"primary": e}));
+        }
+        let kept = |have: &Value, c: &Value, own: &str| have["configs"].as_array().unwrap().iter().enumerate().any(|(i, y)| t.s.covers((y, super::name(have, i)), (c, own)));
+        for (n, e) in &wrote {
+            let now = t.gun(n);
+            for (i, c) in e["configs"].as_array().unwrap().iter().enumerate() {
+                if super::has_build(c, super::name(e, i)) { assert!(kept(&now, c, super::name(e, i)), "round {round}, {n} lost {c}"); }
+            }
+            let c = &e["configs"][e["active"].as_u64().unwrap() as usize];
+            if super::has_build(c, "") { assert_eq!(super::mods(&now["configs"][now["active"].as_u64().unwrap() as usize]), super::mods(c), "round {round}, {n}"); }
+            assert!(now["forma"].as_u64().unwrap_or(0) >= e["forma"].as_u64().unwrap());
+        }
+        let after = t.all_files();
+        t.s.builds();
+        assert!(after == t.all_files(), "round {round}");
+    }
 }

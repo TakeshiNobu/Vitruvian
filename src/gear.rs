@@ -308,15 +308,16 @@ impl Store {
         let _guard = self.gear.lock().unwrap_or_else(|e| e.into_inner());
         let also = body.as_object_mut().ok_or("bad build")?.shift_remove("also").unwrap_or_default();
         body.as_object_mut().map(|o| o.shift_remove("gear"));
+        let label = text(body, "name").to_string();
+        let mut slots: Vec<(String, Value, bool)> = also.as_array().into_iter().flatten().map(|x| (text(x, "role").to_string(), x["entry"].clone(), false)).collect();
         if !mine(body) { // from someone else: it stays apart from your weapons
+            if !slots.is_empty() { self.store(&slots, &label, None)?; }
             for e in body["items"].as_object_mut().into_iter().flatten().map(|x| x.1) {
                 if let Some(o) = e.as_object_mut() { o.shift_remove("rev"); }
                 for c in e["configs"].as_array_mut().into_iter().flatten() { if let Some(o) = c.as_object_mut() { o.shift_remove("uid"); } }
             }
             return self.write(file, serde_json::to_string_pretty(body)?.as_bytes());
         }
-        let label = text(body, "name").to_string();
-        let mut slots: Vec<(String, Value, bool)> = also.as_array().into_iter().flatten().map(|x| (text(x, "role").to_string(), x["entry"].clone(), false)).collect();
         slots.extend(body["items"].as_object().into_iter().flatten().map(|(r, e)| (r.clone(), e.clone(), true)));
         self.store(&slots, &label, Some((file, body)))
     }

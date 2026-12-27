@@ -458,8 +458,11 @@ function shotPlaces(r){ // where it can go: the open loadout, your saved ones wi
   const out=[], roles=shotRoles(r), label=k=>k.startsWith('mechgun')?', on your Necramech':'';
   for(const k of roles){const b=build(k);
     if(b?.item===r.item&&b.cat===r.cat)out.push({key:'open',role:k,entry:L.items[k],text:'The open loadout, "'+L.name+'"'+label(k)});
-    else if(!b&&!shotBound(r)&&(k!=='cweapon'||swapFits(k,r.cat,lend(r.cat,r.item,item))))out.push({key:'open',role:k,text:'The open loadout, "'+L.name+'", which has no '+ROLES[k][0].toLowerCase()+' yet'})}
-  for(const b of saved)for(const k of roles){const e=b.items?.[k], c=e?.configs?.[e.active];if(b.shared||c?.item!==r.item||c.cat!==r.cat||(out.some(p=>p.key==='open'&&p.role===k&&p.entry)&&b.name===L.name))continue;out.push({key:'saved',role:k,name:b.name,entry:e,text:'Your saved loadout "'+b.name+'"'+label(k)})}
+    else if(!b&&!shotBound(r)&&(k!=='cweapon'||swapFits(k,r.cat,lend(r.cat,r.item,item))))out.push({key:'open',role:k,...(setEntry(k,r.cat,r.item)?{entry:setEntry(k,r.cat,r.item)}:{}),text:'The open loadout, "'+L.name+'", which has no '+ROLES[k][0].toLowerCase()+' yet'})}
+  if(isShared(r.cat)){ // its configs are the same in every loadout, so there is one place for them
+    for(const k of roles){const e=SETS.has(setKey(k,r.item))&&!out.some(p=>p.role===k&&p.entry)&&setEntry(k,r.cat,r.item);
+      if(e&&!out.some(p=>p.set===setKey(k,r.item)))out.push({key:'set',role:k,set:setKey(k,r.item),entry:e,text:'Your '+r.item+label(k)+', in every loadout that has it'})}
+  }else for(const b of saved)for(const k of roles){const e=b.items?.[k], c=e?.configs?.[e.active];if(b.shared||c?.item!==r.item||c.cat!==r.cat||(out.some(p=>p.key==='open'&&p.role===k&&p.entry)&&b.name===L.name))continue;out.push({key:'saved',role:k,name:b.name,entry:e,text:'Your saved loadout "'+b.name+'"'+label(k)})}
   const had=out.filter(p=>p.entry), room=[...had,...out.filter(p=>!p.entry)].filter(p=>!p.entry||p.entry.configs.length<20);
   return [...room,{key:'new',text:'A new loadout'}];
 }
@@ -558,12 +561,13 @@ function checkShot(cv,r){
     try{
       if(p.key==='open'){ // saved straight away, unless that would also save other changes you have not kept yet
         const clean=!dirty()&&!L.shared&&saved.some(b=>b.name===L.name);
-        if(p.entry)put(L.items[p.role]);else L.items[p.role]=first;
+        if(p.entry)put(L.items[p.role]=L.items[p.role]||p.entry);else L.items[p.role]=first;
         closeAct();openUpgrade(p.role);
-        if(clean){try{await post('/api/save',L);await loadSaved();markClean();say('Added "'+title+'" and saved '+L.name)}catch(x){say('Added "'+title+'", but it could not be saved: '+x.message)}}
+        if(clean){try{await saveOpen();markClean();say('Added "'+title+'" and saved '+L.name)}catch(x){say('Added "'+title+'", but it could not be saved: '+x.message)}}
         else say('Added "'+title+'". Click Save to keep it');
         return;
       }
+      if(p.key==='set'){put(p.entry);await saveSet(p.role,p.entry);await loadSaved();closeAct();say('Added "'+title+'" to your '+r.item+'. It is there in every loadout that has it');return}
       let done, to=p.role;
       if(p.key==='new'){const {role,...b}=shotLoadout(r,first);to=role;done=await post('/api/add',b)}
       else{const b=structuredClone(saved.find(b=>b.name===p.name));put(b.items[to]);done=await post('/api/save',b)}
