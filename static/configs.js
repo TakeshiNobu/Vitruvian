@@ -1,13 +1,21 @@
-// The game's three buttons beside the config tabs: link this config, rename configs, duplicate configs.
+// The game's three buttons beside the config tabs: link this config, rename configs, duplicate configs. Add code stands beside the first.
+
+// no mods, but everything that belongs to the item and not to one build: polarities, evolutions, valence, parts
+function blankConfig(b){
+  const c=fresh(b.cat,b.item);c.slots=b.slots.map(s=>({kind:s.kind,id:null,rank:0,pol:s.pol}));
+  for(const k of ['valence','evo','parts'])if(b[k])c[k]=structuredClone(b[k]);
+  return c;
+}
 
 const CFGICON={
   share:'<circle cx="12" cy="12" r="10.4"/><path d="M10.6 13.4a2.9 2.9 0 0 0 4.1 0l2.2-2.2a2.9 2.9 0 0 0-4.1-4.1l-.9.9M13.4 10.6a2.9 2.9 0 0 0-4.1 0l-2.2 2.2a2.9 2.9 0 0 0 4.1 4.1l.9-.9"/>',
+  add:'<path d="M12 2.5v12M7 9.8l5 5 5-5M3 15v6h18v-6"/>',
   rename:'<path d="M14 3H3v18h18V11"/><path d="M8.5 15.5l.9-3.8L18.6 2.5l2.9 2.9-9.2 9.2z" fill="currentColor"/>',
   copy:'<path d="M8.5 8.5H21V21H8.5z"/><path d="M15.5 5V3H3v12.5h2"/>'};
 function configTools(){
   const tool=(k,label,fn)=>{const b=btn('',fn,'cfgtool');b.title=label;b.setAttribute('aria-label',label);
     b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+CFGICON[k]+'</svg>';return b};
-  const s=el('span',null,'cfgtools');s.append(tool('share','Share this config as a code',shareConfig),tool('rename','Rename configs',()=>renameConfigs()),tool('copy','Duplicate this config',duplicateConfig));return s;
+  const s=el('span',null,'cfgtools');s.append(tool('share','Share this config as a code',shareConfig),tool('add','Add a share code',()=>addCode(role)),tool('rename','Rename configs',()=>renameConfigs()),tool('copy','Duplicate this config',duplicateConfig));return s;
 }
 
 // ---------- rename ----------
