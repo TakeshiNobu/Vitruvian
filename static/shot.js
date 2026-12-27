@@ -9,7 +9,7 @@ const SHOT={row:.555, // height from one row of slots to the next
   arcane:[3.993,.061,.959], // the arcane column, and the heights of its two names
   dots:[.19,.0494], stones:[.083,.0686]}; // rank marks: distance under the name, and from one to the next
 const SHOTMAX=40e6; // pixels
-const NOSLOTS='Nothing to copy was found in that picture. It works with three screens of the game: Upgrade, the main Arsenal, and the Helminth\'s Archon Shards. The whole screen has to be in the picture.';
+const NOSLOTS='Nothing to copy was found in that picture. It works with four screens of the game: Upgrade, the main Arsenal, the Helminth\'s Archon Shards, and a weapon\'s Incarnon evolution tree. Take a picture of the whole screen.';
 
 // ---------- matching what was read against names the app knows ----------
 const letters=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
@@ -402,14 +402,14 @@ async function importShot(file){
   const me=++shotTurn, wait=el('div');wait.append(el('p','Reading your screenshot...'),el('p','Windows does this on your computer. The picture is not sent anywhere or kept.','dim'));
   screen('Copy from a screenshot','',wait,[btn('Cancel',closeAct)]);$('act').classList.add('snug');
   const gone=()=>me!==shotTurn||!wait.isConnected||!$('act').open;
-  try{const cv=await shotCanvas(file), r=await readPicture(cv);if(!gone())({build:checkShot,arsenal:checkArsenal,shards:checkShards})[r.kind](cv,r)}
+  try{const cv=await shotCanvas(file), r=await readPicture(cv);if(!gone())({build:checkShot,arsenal:checkArsenal,shards:checkShards,tree:checkTree})[r.kind](cv,r)}
   catch(e){if(!gone())askShot(e.message)}
 }
 // no picture yet, or one that did not work
 function askShot(problem){
   const d=el('div'), pick=el('input');pick.type='file';pick.accept='image/*';pick.hidden=true;pick.onchange=()=>{if(pick.files[0])importShot(pick.files[0])};
   if(problem){const p=el('p',problem,'bad');p.setAttribute('role','alert');d.append(p)}
-  const ol=el('ol',null,'shotsteps');for(const t of ['In the game, open one of these screens: Upgrade on any gear for its mods, the main Arsenal for what you have equipped, or the Helminth\'s Archon Shards for your shards.','Take a screenshot of the screen: Print Screen, or Windows + Shift + S.','Come back here and press Ctrl+V. That works on any page of the app, and it sees by itself which screen it is.'])ol.append(el('li',t));
+  const ol=el('ol',null,'shotsteps');for(const t of ['In the game, open one of these screens: Upgrade on any gear for its mods, the main Arsenal for what you have equipped, the Helminth\'s Archon Shards for your shards, or a weapon\'s Incarnon tree for its evolutions.','Take a screenshot of the screen: Print Screen, or Windows + Shift + S.','Come back here and press Ctrl+V. That works on any page of the app, and it sees by itself which screen it is.'])ol.append(el('li',t));
   d.append(ol,el('p','You check everything before it is added. Mods always become a new config. The picture stays on this computer.','dim'),pick);
   screen('Copy from a screenshot','',d,[btn('Cancel',closeAct),btn('Pick a picture file',()=>pick.click(),'primary')]);$('act').classList.add('snug');
 }
