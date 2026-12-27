@@ -22,10 +22,11 @@ BRING YOUR OLD BUILDS OVER
   changed ones are kept in "builds\history".
 
 COPY A BUILD FROM THE GAME
-  Open Upgrade on your Warframe in the game, take a screenshot, and press Ctrl+V
-  in Vitruvian. Check what it read, polarities included, then add it as a new
-  config. The text reader that comes with Windows does the reading, on your
-  computer. The picture is not sent anywhere or kept. Only Warframes for now.
+  Open Upgrade on your Warframe, a weapon, your companion or your Archwing gear in
+  the game, take a screenshot, and press Ctrl+V in Vitruvian. Check what it read,
+  polarities included, then add it as a new config. The text reader that comes
+  with Windows does the reading, on your computer. The picture is not sent
+  anywhere or kept.
 
 WHAT IT TOUCHES
   Only its own folder, plus downloads of community game data (checked each start),
